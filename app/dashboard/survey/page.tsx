@@ -8,23 +8,23 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { motion, Variants } from "framer-motion";
 
-import { BranchDetailsSection } from "@/components/survey/BranchDetailsSection";
-import { SurveyorSection } from "@/components/survey/SurveyorSection";
+import { BranchDetailsSection } from "@/features/survey/components/branch-details-section";
+import { SurveyorSection } from "@/features/survey/components/surveyor-section";
 import {
   EarthingReadingsTable,
   ReadingsData,
-} from "@/components/survey/EarthingReadingsTable";
-import { ChecklistSection } from "@/components/survey/ChecklistSection";
+} from "@/features/survey/components/earthing-readings-table";
+import { ChecklistSection } from "@/features/survey/components/checklist-section";
 import {
   OverallStatusSection,
   OverallStatus,
-} from "@/components/survey/OverallStatusSection";
-import { PhotoCapture } from "@/components/survey/PhotoCapture";
+} from "@/features/survey/components/overall-status-section";
+import { PhotoCapture } from "@/features/survey/components/photo-capture";
 import {
   ManagerSignature,
   ManagerSignatureData,
-} from "@/components/survey/ManagerSignature";
-import { BadgeStatus } from "@/components/ui/StatusBadge";
+} from "@/features/survey/components/manager-signature";
+import { BadgeStatus } from "@/components/ui/status-badge";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 // ── Variants ─────────────────────────────────────────────────────────────

@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import ActiveSessionsCard from "@/components/admin/ActiveSessionsCard";
+import { ActiveSessionsCard } from "@/features/admin/components/active-sessions-card";
 import {
   useCurrentRole,
   useAllUsers,
   type Engineer,
   useSetUserPassword,
-} from "@/components/admin/hooks";
+} from "@/features/admin/hooks";
 import {
   UserManagementHeader,
   UserFilters,
@@ -15,7 +15,7 @@ import {
   CreateUserModal,
   YearAccessEditor,
   ALL_YEARS,
-} from "@/components/admin/UserManagement";
+} from "@/features/admin/components/user-management";
 import { FiLoader, FiAlertTriangle, FiKey, FiCheck, FiX } from "react-icons/fi";
 
 export default function AdminPage() {

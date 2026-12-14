@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { StateWiseSummary } from "@/components/summary/StateWiseSummary";
-import { CoverageMetrics } from "@/components/summary/CoverageMetrics";
+import { StateWiseSummary } from "@/features/summary/components/state-wise-summary";
+import { CoverageMetrics } from "@/features/summary/components/coverage-metrics";
 import {
   FiAlertTriangle,
   FiCheckCircle,
@@ -13,11 +13,11 @@ import {
   FiXCircle,
 } from "react-icons/fi";
 import { Flag } from "lucide-react";
-import { RecordCard } from "@/components/records/RecordCard";
-import { useSurveyRecords, useSurveyStats, useFilterOptions } from "@/components/records/hooks";
-import { DEFAULT_FILTERS, BranchCategory, CATEGORY_LABELS } from "@/components/records/types";
+import { RecordCard } from "@/features/records/components/record-card";
+import { useSurveyRecords, useSurveyStats, useFilterOptions } from "@/features/records/hooks";
+import { DEFAULT_FILTERS, BranchCategory, CATEGORY_LABELS } from "@/features/records/types";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { ExportControls } from "@/components/summary/ExportControls";
+import { ExportControls } from "@/features/summary/components/export-controls";
 
 function SummarySkeleton() {
   return (

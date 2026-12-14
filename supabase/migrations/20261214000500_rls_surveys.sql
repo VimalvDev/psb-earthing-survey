@@ -39,7 +39,7 @@ create policy "surveys_select_by_allowed_years"
     and (
       (select public.app_current_role()) = 'admin'
       or coalesce(cardinality((select public.app_current_allowed_years())), 0) = 0
-      or financial_year = any ((select public.app_current_allowed_years()))
+      or financial_year = any (coalesce((select public.app_current_allowed_years()), '{}'::text[]))
     )
   );
 

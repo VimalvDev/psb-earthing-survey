@@ -11,33 +11,33 @@ import {
   FiX,
 } from "react-icons/fi"
 import { createClient } from "@/lib/supabase/client"
-import { ALL_STATES } from "@/components/summary/states"
+import { ALL_STATES } from "@/features/summary/states"
 
-import { RecordCard } from "@/components/records/RecordCard"
-import { Pagination } from "@/components/records/Pagination"
-import { useRecordsFilters } from "@/lib/hooks/use-records-filters"
+import { RecordCard } from "@/features/records/components/record-card"
+import { Pagination } from "@/features/records/components/pagination"
+import { useRecordsFilters } from "@/features/records/use-records-filters"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
-import { RecordsToolbar } from "@/components/records/records-toolbar"
-import { ActiveFilterChips } from "@/components/records/active-filter-chips"
-import { FiltersSheet } from "@/components/records/filters-sheet"
+import { RecordsToolbar } from "@/features/records/components/records-toolbar"
+import { ActiveFilterChips } from "@/features/records/components/active-filter-chips"
+import { FiltersSheet } from "@/features/records/components/filters-sheet"
 import {
   RangeSelectorPanel,
   BulkDeleteConfirmModal,
-} from "@/components/records/RangeDeleteControls"
+} from "@/features/records/components/range-delete-controls"
 import {
   applyAllowedYears,
   fetchRecordsPage,
   fetchRecordsRange,
   fetchRecordsStats,
   RangeSelectMode,
-} from "@/components/records/query"
+} from "@/features/records/query"
 import {
   SurveyRecord,
   BranchCategory,
   ITEMS_PER_PAGE,
   CATEGORY_LABELS,
   getActiveFilterCount,
-} from "@/components/records/types"
+} from "@/features/records/types"
 
 // ── Supabase fetchers ──────────────────────────────────────────────────────
 

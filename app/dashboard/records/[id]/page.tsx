@@ -24,7 +24,7 @@ import {
 import { Flag } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
-import { PhotoCapture } from "@/components/survey/PhotoCapture";
+import { PhotoCapture } from "@/features/survey/components/photo-capture";
 import { useCurrentUser, LoggedInUser } from "@/lib/hooks/use-current-user";
 
 // ── Types ──────────────────────────────────────────────────────────────────

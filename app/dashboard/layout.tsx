@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { createClient } from "@/lib/supabase/client"
 
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
-import { usePwaInstall } from "@/components/PwaManager"
+import { usePwaInstall } from "@/components/app/pwa-provider"
 
 const MAIN_NAV_ITEMS = [
   { href: "/dashboard/survey", label: "Survey", icon: FiPlus },

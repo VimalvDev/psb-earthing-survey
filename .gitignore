@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local AI-tool settings and duplicate skill copies
+.claude/settings.local.json
+.agent/
+.gemini/
