@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { isValidSitePhoto } from "@/lib/survey-photo-url"
 
 const ADMIN_EMAILS = ["psbsisify@gmail.com", "vimalverma8287@gmail.com"]
+
+// Columns an admin may edit; ids, timestamps, financial_year and branch_id stay server-controlled.
+const EDITABLE_COLUMNS = [
+  "bic", "branch_name", "zone", "district", "state", "address",
+  "manager_name", "phone_no", "phone_no_alt", "visit_date", "survey_type",
+  "surveyor_emp_id", "surveyor_name", "surveyor_mobile", "surveyor_email", "surveyor_designation",
+  "readings", "equipment", "checklist", "overall_status", "remarks",
+  "next_inspection_date", "site_photo", "signature",
+] as const
 
 // GET /api/surveys/[id]
 export async function GET(
@@ -54,7 +64,16 @@ export async function PATCH(
   if (!canEdit) return NextResponse.json({ error: "Forbidden — admin only" }, { status: 403 })
 
   const body = await req.json()
-  const surveyUpdate = body.surveyUpdate ?? body
+  const input = body?.surveyUpdate ?? body ?? {}
+
+  const surveyUpdate: Record<string, unknown> = {}
+  for (const col of EDITABLE_COLUMNS) {
+    if (input[col] !== undefined) surveyUpdate[col] = input[col]
+  }
+
+  if (!isValidSitePhoto(surveyUpdate.site_photo)) {
+    return NextResponse.json({ error: "Invalid site photo URL." }, { status: 400 })
+  }
 
   const { data, error } = await admin
     .from("surveys")

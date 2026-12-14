@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isSurveyPhotoUrl } from "@/lib/survey-photo-url";
 import JSZip from "jszip";
 
 // POST: Build ZIP and stream it back directly
@@ -87,6 +88,10 @@ export async function POST(req: NextRequest) {
       }
 
       for (const url of photos) {
+        if (!isSurveyPhotoUrl(url)) {
+          failedCount++;
+          continue;
+        }
         try {
           const res = await fetch(url);
           if (!res.ok) {

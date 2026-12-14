@@ -19,7 +19,6 @@ import {
   OverallStatusSection,
   OverallStatus,
 } from "@/components/survey/OverallStatusSection";
-import { DocScanBanner } from "@/components/survey/DocScanBanner";
 import { PhotoCapture } from "@/components/survey/PhotoCapture";
 import {
   ManagerSignature,
@@ -159,38 +158,6 @@ export default function NewSurveyPage() {
   function handleStatusChange(s: OverallStatus) {
     setStatusTouched(true);
     setOverallStatus(s);
-  }
-
-  // ── Doc scan: OCR fills branch fields ─────────────────────────────────
-
-  function handleOcrFields(fields: Record<string, string>) {
-    // Map OCR output keys to our form state keys
-    const mapped: Record<string, string> = {
-      bic: fields.bic ?? "",
-      branch_name: fields.branch_name ?? "",
-      zone: fields.zone ?? "",
-      district: fields.district ?? "",
-      state: fields.state ?? "",
-      manager_name: fields.manager_name ?? "",
-      phone_no: fields.phone_no ?? "",
-      visit_date: fields.visit_date ?? "",
-      survey_type: fields.survey_type ?? "",
-    };
-
-    // Merge into branch values (engineer reviews and corrects)
-    setBranchValues((prev) => ({ ...prev, ...mapped }));
-
-    // EP readings
-    const newReadings: Record<string, string> = { ...readingsData.readings };
-    if (fields.ep1_reading) newReadings["EP-1"] = fields.ep1_reading;
-    if (fields.ep2_reading) newReadings["EP-2"] = fields.ep2_reading;
-    if (fields.ep3_reading) newReadings["EP-3"] = fields.ep3_reading;
-    if (fields.ep4_reading) newReadings["EP-4"] = fields.ep4_reading;
-    setReadingsData((prev) => ({ ...prev, readings: newReadings }));
-
-    if (fields.remarks) setRemarks(fields.remarks);
-    if (fields.overall_status)
-      setOverallStatus(fields.overall_status as OverallStatus);
   }
 
   // ── Submit ─────────────────────────────────────────────────────────────

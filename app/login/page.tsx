@@ -7,13 +7,11 @@ import {
   FiEye, FiEyeOff, FiUser, FiLock,
   FiArrowRight, FiLoader, FiMail, FiCheckCircle,
 } from "react-icons/fi"
-import { createClient } from "@/lib/supabase/client"
 
 type View = "login" | "forgot"
 
 export default function LoginPage() {
   const router = useRouter()
-  const supabase = createClient()
 
   const [view, setView] = useState<View>("login")
 
@@ -30,22 +28,6 @@ export default function LoginPage() {
   const [resetError, setResetError] = useState("")
   const [resetSent, setResetSent] = useState(false)
 
-  // ── Helpers ──────────────────────────────────────────────────────────────
-
-  async function lookupEmail(input: string): Promise<string | null> {
-    const isEmail = input.includes("@")
-    if (isEmail) return input
-
-    const { data, error } = await supabase
-      .from("engineers")
-      .select("email, gmail")
-      .ilike("emp_id", input.trim())
-      .single()
-
-    if (error || !data) return null
-    return data.gmail || data.email
-  }
-
   // ── Login ─────────────────────────────────────────────────────────────────
 
   async function handleLogin() {
@@ -57,19 +39,23 @@ export default function LoginPage() {
 
     setLoading(true)
 
-    const email = await lookupEmail(identifier.trim())
-    if (!email) {
-      setError("User ID not found. Check your ID or contact admin.")
+    try {
+      // Server resolves emp_id → email and sets the session cookies
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: identifier.trim(), password }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(data.error ?? "Login failed. Please try again.")
+        return
+      }
+    } catch {
+      setError("Network error. Please try again.")
+      return
+    } finally {
       setLoading(false)
-      return
-    }
-
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
-    setLoading(false)
-
-    if (authError) {
-      setError("Incorrect password. Try again or contact admin.")
-      return
     }
 
     router.push("/dashboard/survey")
@@ -87,22 +73,22 @@ export default function LoginPage() {
 
     setResetLoading(true)
 
-    const email = await lookupEmail(resetIdentifier.trim())
-    if (!email) {
-      setResetError("User ID not found. Contact your admin.")
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: resetIdentifier.trim() }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setResetError(data.error ?? "Failed to send reset email. Please try again.")
+        return
+      }
+    } catch {
+      setResetError("Network error. Please try again.")
+      return
+    } finally {
       setResetLoading(false)
-      return
-    }
-
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    })
-
-    setResetLoading(false)
-
-    if (error) {
-      setResetError("Failed to send reset email. Please try again.")
-      return
     }
 
     setResetSent(true)

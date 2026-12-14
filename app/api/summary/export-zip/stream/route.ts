@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isSurveyPhotoUrl } from "@/lib/survey-photo-url";
 import JSZip from "jszip";
 
 export const dynamic = "force-dynamic";
@@ -153,6 +154,8 @@ export async function GET(req: NextRequest) {
           const batch = tasks.slice(i, i + CONCURRENCY);
           const results = await Promise.allSettled(
             batch.map(async (task) => {
+              // Never fetch URLs outside our own photo bucket (SSRF guard for existing rows)
+              if (!isSurveyPhotoUrl(task.url)) return null;
               const res = await fetch(task.url);
               if (!res.ok) return null;
               const buffer = await res.arrayBuffer();

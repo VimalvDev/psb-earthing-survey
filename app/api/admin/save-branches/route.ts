@@ -1,9 +1,27 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import * as XLSX from "xlsx";
 
 export async function POST(request: Request) {
   try {
+    // Verify caller is an admin (role read with the admin client so it doesn't depend on RLS)
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user?.email) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { data: caller } = await createAdminClient()
+      .from("engineers")
+      .select("role")
+      .or(`email.eq.${user.email},gmail.eq.${user.email}`)
+      .single();
+
+    if (caller?.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { branches, deletedBics, surveyUpdates, scheduleRows } = await request.json();
 
     if (!branches || !Array.isArray(branches)) {

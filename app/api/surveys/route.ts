@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { isValidSitePhoto } from "@/lib/survey-photo-url"
+
+// Columns a client may set on insert; everything else is server-controlled.
+const INSERTABLE_COLUMNS = [
+  "survey_id", "bic", "branch_name", "zone", "district", "state", "address",
+  "manager_name", "phone_no", "phone_no_alt", "visit_date", "survey_type",
+  "readings", "equipment", "checklist", "overall_status", "remarks",
+  "next_inspection_date", "site_photo", "signature",
+] as const
 
 // GET /api/surveys  — list all surveys (admin sees all, engineer sees own)
 export async function GET(req: NextRequest) {
@@ -83,13 +92,20 @@ export async function POST(req: NextRequest) {
     surveyor_designation,
     surveyor_mobile,
     surveyor_emp_id: formEmpId,
-    financial_year: _clientFY, // explicitly discard any client-supplied value
-    branch_id: _clientBranchId, // server derives this from branch master
-    ...restBody
+    surveyor_email: formSurveyorEmail,
   } = body;
 
+  const restBody: Record<string, unknown> = {}
+  for (const col of INSERTABLE_COLUMNS) {
+    if (body[col] !== undefined) restBody[col] = body[col]
+  }
+
+  if (!isValidSitePhoto(restBody.site_photo)) {
+    return NextResponse.json({ error: "Invalid site photo URL." }, { status: 400 })
+  }
+
   // Derive financial_year server-side from the submitted visit_date
-  const financialYear = deriveFinancialYear(restBody.visit_date)
+  const financialYear = deriveFinancialYear(String(restBody.visit_date ?? ""))
   if (!financialYear) {
     return NextResponse.json(
       { error: "Invalid or missing visit_date. Expected format: YYYY-MM-DD" },
@@ -98,7 +114,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Resolve branch_id from master branches table using the submitted BIC
-  const submittedBic = (restBody.bic ?? "").trim().toUpperCase()
+  const submittedBic = String(restBody.bic ?? "").trim().toUpperCase()
   if (!submittedBic) {
     return NextResponse.json(
       { error: "Branch code (BIC) is required." },
@@ -128,7 +144,7 @@ export async function POST(req: NextRequest) {
     surveyor_designation: surveyor_designation || null,
     surveyor_mobile: surveyor_mobile || null,
     surveyor_emp_id: formEmpId || user.user_metadata?.emp_id || null,
-    surveyor_email: isAdmin ? (restBody.surveyor_email || user.email) : user.email,
+    surveyor_email: isAdmin ? (formSurveyorEmail || user.email) : user.email,
     created_at: new Date().toISOString(),
     status: "submitted",
     financial_year: financialYear,
