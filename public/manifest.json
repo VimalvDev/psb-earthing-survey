@@ -1,7 +1,9 @@
 {
+  "id": "/",
   "name": "PSB Earthing Survey",
   "short_name": "PSB Survey",
   "description": "Pan-India earthing inspection system for Punjab & Sind Bank",
+  "scope": "/",
   "start_url": "/dashboard/survey",
   "display": "standalone",
   "background_color": "#FAF6EE",

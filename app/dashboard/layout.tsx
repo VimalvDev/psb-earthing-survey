@@ -4,10 +4,11 @@ import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
-import { FiPlus, FiList, FiBarChart2, FiLogOut, FiShield, FiSettings, FiMenu, FiX } from "react-icons/fi"
+import { FiPlus, FiList, FiBarChart2, FiLogOut, FiShield, FiSettings, FiMenu, FiX, FiDownload } from "react-icons/fi"
 import { createClient } from "@/lib/supabase/client"
 
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
+import { usePwaInstall } from "@/components/PwaManager"
 
 const MAIN_NAV_ITEMS = [
   { href: "/dashboard/survey", label: "Survey", icon: FiPlus },
@@ -52,6 +53,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const supabase = createClient()
 
   const { data: user, isLoading: userLoading } = useCurrentUser()
+  const { canInstall, promptInstall } = usePwaInstall()
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   async function handleLogout() {
@@ -162,6 +164,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     onClick={() => setIsMobileMenuOpen(false)}
                   />
                 ))}
+                {canInstall && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false)
+                      promptInstall()
+                    }}
+                    className="flex items-center gap-3 px-3 py-2 rounded-md text-[#BDD70C] hover:bg-white/10 transition-colors duration-150 font-semibold text-left"
+                  >
+                    <FiDownload className="w-[18px] h-[18px] shrink-0" />
+                    <span className="text-[13px]">Install App</span>
+                  </button>
+                )}
               </div>
             </nav>
             <div className="border-t border-white/10 px-5 py-4 shrink-0">
@@ -236,6 +251,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 isActive={pathname === href || pathname.startsWith(href + "/")}
               />
             ))}
+            {canInstall && (
+              <button
+                type="button"
+                onClick={promptInstall}
+                className="flex items-center gap-3 px-3 py-2 rounded-md text-[#BDD70C] hover:bg-white/10 transition-colors duration-150 font-semibold text-left"
+              >
+                <FiDownload className="w-[18px] h-[18px] shrink-0" />
+                <span className="text-[13px]">Install App</span>
+              </button>
+            )}
           </nav>
         </div>
 

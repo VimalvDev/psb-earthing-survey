@@ -39,6 +39,8 @@ export interface Filters {
   category: BranchCategory
   dateFrom: string
   dateTo: string
+  createdFrom: string
+  createdTo: string
   pnMin: string
   pnMax: string
   peMin: string
@@ -59,6 +61,8 @@ export const DEFAULT_FILTERS: Filters = {
   category: "existing_amc",
   dateFrom: "",
   dateTo: "",
+  createdFrom: "",
+  createdTo: "",
   pnMin: "",
   pnMax: "",
   peMin: "",
@@ -106,6 +110,42 @@ export function formatDate(iso: string | null): string {
   return `${dd}-${mm}-${yyyy}`
 }
 
+export function formatDateTimeShort(iso: string | null): string {
+  if (!iso) return "—"
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return iso
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+export function toCreatedAtBoundIso(
+  value: string,
+  bound: "start" | "end"
+): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const suffix = bound === "start" ? "T00:00:00.000" : "T23:59:59.999"
+    const d = new Date(`${trimmed}${suffix}`)
+    return isNaN(d.getTime()) ? null : d.toISOString()
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) {
+    const suffix = bound === "start" ? ":00.000" : ":59.999"
+    const d = new Date(`${trimmed}${suffix}`)
+    return isNaN(d.getTime()) ? null : d.toISOString()
+  }
+
+  const d = new Date(trimmed)
+  return isNaN(d.getTime()) ? null : d.toISOString()
+}
+
 export function getStatusFromRecord(record: SurveyRecord): SurveyStatus | null {
   const s = record.overall_status
   if (s === "Pass" || s === "Flagged" || s === "Fail") return s === "Fail" ? "Flagged" : s as SurveyStatus
@@ -122,6 +162,12 @@ export function getActiveFilterCount(filters: Filters): number {
     filters.year,
     filters.dateFrom,
     filters.dateTo,
+    filters.createdFrom,
+    filters.createdTo,
+    filters.pnMin,
+    filters.pnMax,
+    filters.peMin,
+    filters.peMax,
   ].filter(Boolean).length
 }
 

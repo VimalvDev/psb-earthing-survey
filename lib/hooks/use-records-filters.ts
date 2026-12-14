@@ -19,6 +19,8 @@ export function useRecordsFilters() {
     category: (searchParams.get("category") as BranchCategory) || DEFAULT_FILTERS.category,
     dateFrom: searchParams.get("dateFrom") || DEFAULT_FILTERS.dateFrom,
     dateTo: searchParams.get("dateTo") || DEFAULT_FILTERS.dateTo,
+    createdFrom: searchParams.get("createdFrom") || DEFAULT_FILTERS.createdFrom,
+    createdTo: searchParams.get("createdTo") || DEFAULT_FILTERS.createdTo,
     pnMin: searchParams.get("pnMin") || DEFAULT_FILTERS.pnMin,
     pnMax: searchParams.get("pnMax") || DEFAULT_FILTERS.pnMax,
     peMin: searchParams.get("peMin") || DEFAULT_FILTERS.peMin,
@@ -120,6 +122,16 @@ export function useRecordsFilters() {
     [updateUrl]
   )
 
+  const setMultipleFilters = useCallback(
+    (updates: Partial<Filters>) => {
+      if (updates.search !== undefined) {
+        setLocalSearch(updates.search)
+      }
+      updateUrl({ ...updates, page: updates.page ?? 1 })
+    },
+    [updateUrl]
+  )
+
   const clearFilters = useCallback(() => {
     setLocalSearch("")
     sessionStorage.removeItem("psb_records_filters")
@@ -136,6 +148,8 @@ export function useRecordsFilters() {
     !!urlFilters.zone,
     !!urlFilters.dateFrom,
     !!urlFilters.dateTo,
+    !!urlFilters.createdFrom,
+    !!urlFilters.createdTo,
     !!urlFilters.pnMin,
     !!urlFilters.pnMax,
     !!urlFilters.peMin,
@@ -152,6 +166,8 @@ export function useRecordsFilters() {
       !!urlFilters.zone,
       !!urlFilters.dateFrom,
       !!urlFilters.dateTo,
+      !!urlFilters.createdFrom,
+      !!urlFilters.createdTo,
       !!urlFilters.pnMin,
       !!urlFilters.pnMax,
       !!urlFilters.peMin,
@@ -163,6 +179,7 @@ export function useRecordsFilters() {
     filters: urlFilters,
     localSearch,
     setFilter,
+    setMultipleFilters,
     clearFilters,
     activeSecondaryCount,
     totalActiveCount,

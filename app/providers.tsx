@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
 import { Heartbeat } from "@/components/Heartbeat"
+import { PwaProvider } from "@/components/PwaManager"
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({
@@ -16,8 +17,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Heartbeat />
-      {children}
+      <PwaProvider>
+        <Heartbeat />
+        {children}
+      </PwaProvider>
     </QueryClientProvider>
   )
 }

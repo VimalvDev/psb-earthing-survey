@@ -1,21 +1,19 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import {
-  FiAlertTriangle, FiCheckCircle, FiChevronDown,
-  FiClipboard, FiDownload, FiFileText, FiFilter,
-  FiPlus, FiX, FiXCircle, FiSearch,
+  FiCheckCircle,
+  FiClipboard,
+  FiPlus,
+  FiTrash2,
+  FiX,
 } from "react-icons/fi"
 import { createClient } from "@/lib/supabase/client"
-import { ALL_STATES, getStateAliases } from "@/components/summary/states"
-import * as XLSX from "xlsx-js-style"
-import JSZip from "jszip"
-import { saveAs } from "file-saver"
+import { ALL_STATES } from "@/components/summary/states"
 
 import { RecordCard } from "@/components/records/RecordCard"
-
 import { Pagination } from "@/components/records/Pagination"
 import { useRecordsFilters } from "@/lib/hooks/use-records-filters"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
@@ -23,126 +21,35 @@ import { RecordsToolbar } from "@/components/records/records-toolbar"
 import { ActiveFilterChips } from "@/components/records/active-filter-chips"
 import { FiltersSheet } from "@/components/records/filters-sheet"
 import {
-  SurveyRecord, Filters, SortBy, BranchCategory,
-  DEFAULT_FILTERS, ITEMS_PER_PAGE, CATEGORY_LABELS,
+  RangeSelectorPanel,
+  BulkDeleteConfirmModal,
+} from "@/components/records/RangeDeleteControls"
+import {
+  applyAllowedYears,
+  fetchRecordsPage,
+  fetchRecordsRange,
+  fetchRecordsStats,
+  RangeSelectMode,
+} from "@/components/records/query"
+import {
+  SurveyRecord,
+  BranchCategory,
+  ITEMS_PER_PAGE,
+  CATEGORY_LABELS,
   getActiveFilterCount,
 } from "@/components/records/types"
-
-
 
 // ── Supabase fetchers ──────────────────────────────────────────────────────
 
 const supabase = createClient()
-
-function applyAllowedYears(q: any, allowed_years?: string[]) {
-  if (allowed_years && allowed_years.length > 0) {
-    const orConditions = allowed_years.map(year => `financial_year.eq.${year}`);
-    return q.or(orConditions.join(","));
-  }
-  return q;
-}
-
-async function fetchPage(filters: Filters, sortBy: SortBy, page: number, allowed_years?: string[]) {
-  // Use inner join on branches to filter by branch_category server-side
-  let q = supabase
-    .from("surveys")
-    .select("id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, readings, remarks, next_inspection_date, equipment, site_photo, created_at, branches!inner(branch_category)", { count: "exact" })
-
-  // Category filter via the joined branch master
-  q = q.eq("branches.branch_category", filters.category)
-
-  q = applyAllowedYears(q, allowed_years)
-
-  const search = filters.search.trim()
-  if (search) q = q.or(`branch_name.ilike.%${search}%,bic.ilike.%${search}%,district.ilike.%${search}%,state.ilike.%${search}%,surveyor_emp_id.ilike.%${search}%`)
-  if (filters.status !== "All") {
-    if (filters.status === "Flagged") {
-      q = q.in("overall_status", ["Flagged", "Fail"])
-    } else {
-      q = q.eq("overall_status", filters.status)
-    }
-  }
-  
-  if (filters.state) {
-    const aliases = getStateAliases(filters.state)
-    const orCond = aliases.map(a => `state.ilike.%${a}%`).join(',')
-    q = q.or(orCond)
-  }
-  
-  if (filters.district) q = q.ilike("district", filters.district)
-  if (filters.zone)  q = q.eq("zone", filters.zone)
-  
-  // Use financial_year column directly instead of date-range conversion
-  if (filters.year) {
-    q = q.eq("financial_year", filters.year)
-  }
-
-  if (filters.dateFrom) q = q.gte("visit_date", filters.dateFrom)
-  if (filters.dateTo)   q = q.lte("visit_date", filters.dateTo)
-
-  if (filters.pnMin) q = q.gte("readings->>EP-1::numeric", filters.pnMin)
-  if (filters.pnMax) q = q.lte("readings->>EP-1::numeric", filters.pnMax)
-  if (filters.peMin) q = q.gte("readings->>EP-2::numeric", filters.peMin)
-  if (filters.peMax) q = q.lte("readings->>EP-2::numeric", filters.peMax)
-
-  if (sortBy === "newest") q = q.order("created_at", { ascending: false })
-  if (sortBy === "oldest") q = q.order("created_at", { ascending: true })
-  if (sortBy === "branch") q = q.order("bic", { ascending: true })
-
-
-  const from = (page - 1) * ITEMS_PER_PAGE
-  const { data, error, count } = await q.range(from, from + ITEMS_PER_PAGE - 1)
-  if (error) throw error
-
-  // Flatten the joined branches data into each record
-  const records = (data ?? []).map((row: any) => {
-    const { branches, ...rest } = row
-    return {
-      ...rest,
-      branch_category: branches?.branch_category ?? null,
-    } as SurveyRecord
-  })
-
-  return { records, total: count ?? 0 }
-}
-
-async function fetchStats(filters: Filters, allowed_years?: string[]) {
-  const applyFilters = (q: any) => {
-    // Inner join on branches for category filtering
-    q = q.eq("branches.branch_category", filters.category)
-    q = applyAllowedYears(q, allowed_years)
-    const search = filters.search.trim()
-    if (search) q = q.or(`branch_name.ilike.%${search}%,bic.ilike.%${search}%,district.ilike.%${search}%,state.ilike.%${search}%`)
-    
-    if (filters.state) {
-      const aliases = getStateAliases(filters.state)
-      const orCond = aliases.map(a => `state.ilike.%${a}%`).join(',')
-      q = q.or(orCond)
-    }
-    
-    if (filters.district) q = q.ilike("district", filters.district)
-    if (filters.zone)  q = q.eq("zone", filters.zone)
-    // Use financial_year column directly
-    if (filters.year) {
-      q = q.eq("financial_year", filters.year)
-    }
-    if (filters.dateFrom) q = q.gte("visit_date", filters.dateFrom)
-    if (filters.dateTo)   q = q.lte("visit_date", filters.dateTo)
-    if (filters.pnMin) q = q.gte("readings->>EP-1::numeric", filters.pnMin)
-    if (filters.pnMax) q = q.lte("readings->>EP-1::numeric", filters.pnMax)
-    if (filters.peMin) q = q.gte("readings->>EP-2::numeric", filters.peMin)
-    if (filters.peMax) q = q.lte("readings->>EP-2::numeric", filters.peMax)
-    return q
-  }
-  const [p, f] = await Promise.all([
-    applyFilters(supabase.from("surveys").select("id, branches!inner(branch_category)", { count: "exact", head: true }).eq("overall_status", "Pass")),
-    applyFilters(supabase.from("surveys").select("id, branches!inner(branch_category)", { count: "exact", head: true }).in("overall_status", ["Flagged", "Fail"])),
-  ])
-  return { pass: p.count ?? 0, fail: f.count ?? 0 }
-}
+const DELETE_BATCH_SIZE = 50
 
 async function fetchSurveyDetail(surveyId: string) {
-  const { data, error } = await supabase.from("surveys").select("*").eq("survey_id", surveyId).single()
+  const { data, error } = await supabase
+    .from("surveys")
+    .select("*")
+    .eq("survey_id", surveyId)
+    .single()
   if (error) throw error
 
   let surveyor_name = data.surveyor_name || ""
@@ -163,22 +70,33 @@ async function fetchSurveyDetail(surveyId: string) {
   return { ...data, surveyor_name, surveyor_mobile }
 }
 
-async function fetchFilterOptions(allowed_years?: string[], category?: BranchCategory) {
-  // Use inner join on branches for category filtering; select only needed fields
-  let q = supabase.from("surveys").select("state, district, zone, financial_year, branches!inner(branch_category)")
+async function fetchFilterOptions(
+  allowed_years?: string[],
+  category?: BranchCategory
+) {
+  let q = supabase
+    .from("surveys")
+    .select(
+      "state, district, zone, financial_year, branches!inner(branch_category)"
+    )
   q = q.eq("branches.branch_category", category || "existing_amc")
   q = applyAllowedYears(q, allowed_years)
   const { data } = await q
   if (!data) return { states: [], districts: [], zones: [], years: [] }
 
-  const allStates = ALL_STATES.map(s => s.label).sort();
+  const allStates = ALL_STATES.map((s) => s.label).sort()
 
   return {
     states: allStates,
-    districts: [...new Set(data.map((r: any) => r.district).filter(Boolean))].sort() as string[],
-    zones:  [...new Set(data.map((r: any) => r.zone).filter(Boolean))].sort() as string[],
-    // Use financial_year column directly — no client-side date derivation
-    years:  ([...new Set(data.map((r: any) => r.financial_year).filter(Boolean) as string[])]).sort((a, b) => b.localeCompare(a)),
+    districts: [
+      ...new Set(data.map((r: any) => r.district).filter(Boolean)),
+    ].sort() as string[],
+    zones: [...new Set(data.map((r: any) => r.zone).filter(Boolean))].sort() as string[],
+    years: [
+      ...new Set(
+        data.map((r: any) => r.financial_year).filter(Boolean) as string[]
+      ),
+    ].sort((a, b) => b.localeCompare(a)),
   }
 }
 
@@ -206,45 +124,69 @@ function SkeletonCard() {
   )
 }
 
-function StatSkeleton() {
-  return <div className="rounded-xl border border-gray-100 bg-white px-4 py-3 h-[72px] animate-pulse" />
-}
-
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export default function RecordsPage() {
   const queryClient = useQueryClient()
   const { data: user } = useCurrentUser()
   const isVisitor = user?.role === "visitor"
+  const isAdmin = user?.role === "admin"
 
   const {
     filters,
     localSearch,
     setFilter,
+    setMultipleFilters,
     clearFilters,
     activeSecondaryCount,
     totalActiveCount,
-    isPending
+    isPending,
   } = useRecordsFilters()
 
   const sortBy = filters.sortBy
   const currentPage = filters.page
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
+  // ── Admin Bulk / Range Selection State ─────────────────────────────────
+  const [selectionMode, setSelectionMode] = useState(false)
+  const [selectedRecords, setSelectedRecords] = useState<SurveyRecord[]>([])
+  const [showSelectedOnly, setShowSelectedOnly] = useState(false)
+  const [selectedViewPage, setSelectedViewPage] = useState(1)
+  const [includeAllCategories, setIncludeAllCategories] = useState(false)
+  const [isFetchingRange, setIsFetchingRange] = useState(false)
+  const [rangeError, setRangeError] = useState("")
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteProgress, setDeleteProgress] = useState<{
+    deleted: number
+    total: number
+  } | null>(null)
+  const [deleteError, setDeleteError] = useState("")
+  const [deleteBanner, setDeleteBanner] = useState<string | null>(null)
+
+  const selectedIdSet = useMemo(
+    () => new Set(selectedRecords.map((r) => r.id)),
+    [selectedRecords]
+  )
+  const selectionRankMap = useMemo(
+    () => new Map(selectedRecords.map((r, idx) => [r.id, idx + 1])),
+    [selectedRecords]
+  )
 
   // ── Queries ────────────────────────────────────────────────────────────
   const pageKey = ["records", filters, sortBy, currentPage, user?.allowed_years]
 
   const { data: pageData, isLoading, isError } = useQuery({
     queryKey: pageKey,
-    queryFn: () => fetchPage(filters, sortBy, currentPage, user?.allowed_years),
+    queryFn: () =>
+      fetchRecordsPage(supabase, filters, sortBy, currentPage, user?.allowed_years),
     staleTime: 60_000,
     placeholderData: (prev: any) => prev,
   })
 
-  const { data: stats, isLoading: statsLoading } = useQuery({
+  useQuery({
     queryKey: ["record-stats", filters, user?.allowed_years],
-    queryFn: () => fetchStats(filters, user?.allowed_years),
+    queryFn: () => fetchRecordsStats(supabase, filters, user?.allowed_years),
     staleTime: 60_000,
   })
 
@@ -260,8 +202,21 @@ export default function RecordsPage() {
     const totalPages = Math.ceil(total / ITEMS_PER_PAGE)
     if (currentPage < totalPages) {
       queryClient.prefetchQuery({
-        queryKey: ["records", filters, sortBy, currentPage + 1, user?.allowed_years],
-        queryFn: () => fetchPage(filters, sortBy, currentPage + 1, user?.allowed_years),
+        queryKey: [
+          "records",
+          filters,
+          sortBy,
+          currentPage + 1,
+          user?.allowed_years,
+        ],
+        queryFn: () =>
+          fetchRecordsPage(
+            supabase,
+            filters,
+            sortBy,
+            currentPage + 1,
+            user?.allowed_years
+          ),
       })
     }
   }, [pageData, currentPage, filters, sortBy, user?.allowed_years, queryClient])
@@ -276,66 +231,299 @@ export default function RecordsPage() {
         staleTime: 2 * 60 * 1000,
       })
     })
-  }, [pageData?.records])
+  }, [pageData?.records, queryClient])
+
+  // ── Selection Handlers (Admin only) ────────────────────────────────────
+  function enterSelectionMode() {
+    if (!isAdmin) return
+    setSelectionMode(true)
+    setRangeError("")
+    setDeleteBanner(null)
+  }
+
+  function exitSelectionMode() {
+    setSelectionMode(false)
+    setSelectedRecords([])
+    setShowSelectedOnly(false)
+    setSelectedViewPage(1)
+    setRangeError("")
+    setDeleteError("")
+  }
+
+  function handleToggleSelect(record: SurveyRecord) {
+    setSelectedRecords((prev) => {
+      if (prev.some((r) => r.id === record.id)) {
+        const next = prev.filter((r) => r.id !== record.id)
+        if (next.length === 0) setShowSelectedOnly(false)
+        return next
+      }
+      return [...prev, record]
+    })
+  }
+
+  function handleTogglePageSelection() {
+    const pageRecords = pageData?.records ?? []
+    if (pageRecords.length === 0) return
+
+    const allSelected = pageRecords.every((r) => selectedIdSet.has(r.id))
+    if (allSelected) {
+      const pageIds = new Set(pageRecords.map((r) => r.id))
+      setSelectedRecords((prev) => prev.filter((r) => !pageIds.has(r.id)))
+    } else {
+      setSelectedRecords((prev) => {
+        const existing = new Set(prev.map((r) => r.id))
+        const additions = pageRecords.filter((r) => !existing.has(r.id))
+        return [...prev, ...additions]
+      })
+    }
+  }
+
+  async function handleSelectRange(params: {
+    mode: RangeSelectMode
+    latestCount?: number
+    rangeFrom?: number
+    rangeTo?: number
+    createdFrom?: string
+    createdTo?: string
+  }) {
+    if (!isAdmin) return
+    setIsFetchingRange(true)
+    setRangeError("")
+    setDeleteBanner(null)
+
+    try {
+      const effectiveFilters =
+        params.mode === "created_at"
+          ? {
+              ...filters,
+              createdFrom: params.createdFrom ?? "",
+              createdTo: params.createdTo ?? "",
+              sortBy: "newest" as const,
+            }
+          : params.mode === "latest"
+          ? { ...filters, sortBy: "newest" as const }
+          : filters
+
+      if (params.mode === "created_at") {
+        setMultipleFilters({
+          createdFrom: params.createdFrom ?? "",
+          createdTo: params.createdTo ?? "",
+          sortBy: "newest",
+          page: 1,
+        })
+      } else if (params.mode === "latest" && filters.sortBy !== "newest") {
+        setMultipleFilters({ sortBy: "newest", page: 1 })
+      } else if (filters.page !== 1) {
+        setFilter("page", 1)
+      }
+
+      const { records: matched } = await fetchRecordsRange(supabase, {
+        filters: effectiveFilters,
+        allowed_years: user?.allowed_years,
+        mode: params.mode,
+        latestCount: params.latestCount,
+        rangeFrom: params.rangeFrom,
+        rangeTo: params.rangeTo,
+        createdFrom: params.createdFrom,
+        createdTo: params.createdTo,
+        includeAllCategories,
+      })
+
+      if (matched.length === 0) {
+        setSelectedRecords([])
+        setShowSelectedOnly(false)
+        setRangeError("No records matched the selected range and filters.")
+        return
+      }
+
+      setSelectedRecords(matched)
+      setSelectedViewPage(1)
+
+      if (includeAllCategories) {
+        setShowSelectedOnly(true)
+      }
+    } catch (err) {
+      setRangeError(
+        err instanceof Error ? err.message : "Failed to load records for range."
+      )
+    } finally {
+      setIsFetchingRange(false)
+    }
+  }
+
+  async function handleConfirmBulkDelete() {
+    if (!isAdmin || selectedRecords.length === 0 || isDeleting) return
+
+    setIsDeleting(true)
+    setDeleteError("")
+    const totalToDelete = selectedRecords.length
+    setDeleteProgress({ deleted: 0, total: totalToDelete })
+
+    const allIds = selectedRecords.map((r) => r.id)
+    const deletedIdsSet = new Set<string>()
+
+    try {
+      for (let i = 0; i < allIds.length; i += DELETE_BATCH_SIZE) {
+        const batchIds = allIds.slice(i, i + DELETE_BATCH_SIZE)
+        const res = await fetch("/api/surveys/bulk-delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: batchIds }),
+        })
+
+        const payload = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          throw new Error(
+            payload.error || `Failed to delete batch starting at #${i + 1}`
+          )
+        }
+
+        for (const id of batchIds) {
+          deletedIdsSet.add(id)
+        }
+        setDeleteProgress({ deleted: deletedIdsSet.size, total: totalToDelete })
+      }
+
+      // All batches succeeded
+      setSelectedRecords([])
+      setShowSelectedOnly(false)
+      setSelectedViewPage(1)
+      setDeleteModalOpen(false)
+      setDeleteBanner(
+        `Successfully deleted ${deletedIdsSet.size} survey report${
+          deletedIdsSet.size === 1 ? "" : "s"
+        }.`
+      )
+    } catch (err) {
+      if (deletedIdsSet.size > 0) {
+        setSelectedRecords((prev) =>
+          prev.filter((r) => !deletedIdsSet.has(r.id))
+        )
+      }
+      setDeleteError(
+        err instanceof Error
+          ? `${err.message} (${deletedIdsSet.size} of ${totalToDelete} deleted so far)`
+          : "Bulk deletion failed."
+      )
+    } finally {
+      setIsDeleting(false)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["records"] }),
+        queryClient.invalidateQueries({ queryKey: ["record-stats"] }),
+        queryClient.invalidateQueries({ queryKey: ["filter-options"] }),
+        queryClient.invalidateQueries({ queryKey: ["survey-records"] }),
+        queryClient.invalidateQueries({ queryKey: ["survey-stats"] }),
+      ])
+    }
+  }
 
   // ── Derived ────────────────────────────────────────────────────────────
-  const records    = pageData?.records ?? []
-  const totalCount = pageData?.total ?? 0
-  const totalPages = Math.max(1, Math.ceil(totalCount / ITEMS_PER_PAGE))
-  const pageStart  = totalCount === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1
-  const pageEnd    = Math.min(currentPage * ITEMS_PER_PAGE, totalCount)
+  const serverRecords = pageData?.records ?? []
+  const serverTotalCount = pageData?.total ?? 0
+
+  const isSelectedOnlyView = selectionMode && showSelectedOnly
+  const activeTotalCount = isSelectedOnlyView
+    ? selectedRecords.length
+    : serverTotalCount
+  const activeTotalPages = Math.max(
+    1,
+    Math.ceil(activeTotalCount / ITEMS_PER_PAGE)
+  )
+  const activePage = isSelectedOnlyView
+    ? Math.min(selectedViewPage, activeTotalPages)
+    : currentPage
+
+  const displayedRecords = isSelectedOnlyView
+    ? selectedRecords.slice(
+        (activePage - 1) * ITEMS_PER_PAGE,
+        activePage * ITEMS_PER_PAGE
+      )
+    : serverRecords
+
+  const pageStart =
+    activeTotalCount === 0 ? 0 : (activePage - 1) * ITEMS_PER_PAGE + 1
+  const pageEnd = Math.min(activePage * ITEMS_PER_PAGE, activeTotalCount)
   const activeFilterCount = getActiveFilterCount(filters)
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
     <div className="flex flex-col gap-6">
-
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-2">
         <div className="flex items-center gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">Survey Records</h1>
-            <p className="text-[13px] text-gray-500 mt-0.5">All submitted earthing inspections · PSB Pan-India</p>
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
+              Survey Records
+            </h1>
+            <p className="text-[13px] text-gray-500 mt-0.5">
+              All submitted earthing inspections · PSB Pan-India
+            </p>
           </div>
         </div>
-        {!isVisitor && (
-          <Link href="/dashboard/survey" className="inline-flex items-center gap-2 rounded-lg bg-[#027D3F] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#02612f] self-start sm:self-auto shrink-0">
-            <FiPlus size={16} />
-            New Survey
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={selectionMode ? exitSelectionMode : enterSelectionMode}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[13px] font-semibold transition ${
+                selectionMode
+                  ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                  : "border-gray-200 bg-white text-gray-700 hover:border-red-200 hover:bg-red-50/60 hover:text-red-700"
+              }`}
+            >
+              <FiTrash2 size={15} />
+              {selectionMode ? "Close Range Delete" : "Delete in Range"}
+            </button>
+          )}
+          {!isVisitor && (
+            <Link
+              href="/dashboard/survey"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#027D3F] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#02612f]"
+            >
+              <FiPlus size={16} />
+              New Survey
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Category Tabs */}
       <div className="flex items-center gap-1 border-b border-gray-200">
-        {(["existing_amc", "new_installation"] as BranchCategory[]).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setFilter("category", cat)}
-            className={`relative px-4 py-2.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#027D3F] rounded-t-lg ${
-              filters.category === cat
-                ? "text-[#027D3F]"
-                : "text-gray-400 hover:text-gray-600"
-            }`}
-          >
-            {CATEGORY_LABELS[cat]}
-            {filters.category === cat && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#027D3F] rounded-full" />
-            )}
-          </button>
-        ))}
+        {(["existing_amc", "new_installation"] as BranchCategory[]).map(
+          (cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => {
+                setFilter("category", cat)
+                if (selectionMode && !includeAllCategories) {
+                  setSelectedRecords([])
+                  setShowSelectedOnly(false)
+                }
+              }}
+              className={`relative px-4 py-2.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#027D3F] rounded-t-lg ${
+                filters.category === cat
+                  ? "text-[#027D3F]"
+                  : "text-gray-400 hover:text-gray-600"
+              }`}
+            >
+              {CATEGORY_LABELS[cat]}
+              {filters.category === cat && (
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#027D3F] rounded-full" />
+              )}
+            </button>
+          )
+        )}
       </div>
 
       {/* Main layout */}
       <div className="flex flex-col gap-4">
-        
         <RecordsToolbar
           localSearch={localSearch}
           filters={filters}
           setFilter={setFilter}
           activeSecondaryCount={activeSecondaryCount}
-          totalCount={totalCount}
+          totalCount={serverTotalCount}
           years={filterOptions?.years ?? []}
           states={filterOptions?.states ?? []}
           districts={filterOptions?.districts ?? []}
@@ -350,34 +538,130 @@ export default function RecordsPage() {
           totalActiveCount={totalActiveCount}
         />
 
-        {/* Records */}
-        {isError ? (
-          <div className="rounded-xl border border-[#F5B9B9] bg-[#FDECEC] px-5 py-4 text-sm text-[#D81F26]">Failed to load records. Please refresh.</div>
-        ) : isLoading ? (
-          <div className="flex flex-col gap-3">
-            {Array.from({ length: ITEMS_PER_PAGE }).map((_, i) => <SkeletonCard key={i} />)}
+        {deleteBanner && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#B9DEC8] bg-[#E8F5EE] px-4 py-3 text-xs font-semibold text-[#027D3F]">
+            <div className="flex items-center gap-2">
+              <FiCheckCircle size={15} className="shrink-0" />
+              <span>{deleteBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDeleteBanner(null)}
+              className="text-[#027D3F]/70 hover:text-[#027D3F]"
+              aria-label="Dismiss"
+            >
+              <FiX size={14} />
+            </button>
           </div>
-        ) : records.length > 0 ? (
+        )}
+
+        {/* Admin Range Selector Panel */}
+        {isAdmin && selectionMode && (
+          <RangeSelectorPanel
+            filters={filters}
+            years={filterOptions?.years ?? []}
+            totalMatchingCount={serverTotalCount}
+            selectedRecords={selectedRecords}
+            currentPageRecords={serverRecords}
+            selectedIdSet={selectedIdSet}
+            showSelectedOnly={showSelectedOnly}
+            isFetchingRange={isFetchingRange}
+            rangeError={rangeError}
+            includeAllCategories={includeAllCategories}
+            onChangeIncludeAllCategories={(v) => {
+              setIncludeAllCategories(v)
+              if (!v) {
+                setShowSelectedOnly(false)
+              }
+            }}
+            onChangeYear={(yr) => {
+              setFilter("year", yr)
+              setSelectedRecords([])
+              setShowSelectedOnly(false)
+              setSelectedViewPage(1)
+              setRangeError("")
+            }}
+            onSelectRange={handleSelectRange}
+            onTogglePageSelection={handleTogglePageSelection}
+            onToggleShowSelectedOnly={() => {
+              setShowSelectedOnly((prev) => !prev)
+              setSelectedViewPage(1)
+            }}
+            onClearSelection={() => {
+              setSelectedRecords([])
+              setShowSelectedOnly(false)
+              setSelectedViewPage(1)
+            }}
+            onOpenDeleteModal={() => {
+              setDeleteError("")
+              setDeleteProgress(null)
+              setDeleteModalOpen(true)
+            }}
+            onExitSelectionMode={exitSelectionMode}
+          />
+        )}
+
+        {/* Records */}
+        {isError && !isSelectedOnlyView ? (
+          <div className="rounded-xl border border-[#F5B9B9] bg-[#FDECEC] px-5 py-4 text-sm text-[#D81F26]">
+            Failed to load records. Please refresh.
+          </div>
+        ) : isLoading && !isSelectedOnlyView ? (
           <div className="flex flex-col gap-3">
-            {records.map((record, i) => (
-              <RecordCard key={record.id} record={record} index={i} />
+            {Array.from({ length: ITEMS_PER_PAGE }).map((_, i) => (
+              <SkeletonCard key={i} />
+            ))}
+          </div>
+        ) : displayedRecords.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            {displayedRecords.map((record, i) => (
+              <RecordCard
+                key={record.id}
+                record={record}
+                index={i}
+                selectionMode={isAdmin && selectionMode}
+                isSelected={selectedIdSet.has(record.id)}
+                selectionRank={selectionRankMap.get(record.id)}
+                onToggleSelect={handleToggleSelect}
+              />
             ))}
           </div>
         ) : (
-          <EmptyState clearFilters={clearFilters} hasFilters={activeFilterCount > 0} />
+          <EmptyState
+            clearFilters={clearFilters}
+            hasFilters={activeFilterCount > 0}
+          />
         )}
 
         {/* Pagination */}
-        {!isLoading && totalCount > ITEMS_PER_PAGE && (
-          <div className="mt-2">
-            <Pagination
-              currentPage={currentPage} totalPages={totalPages}
-              pageStart={pageStart} pageEnd={pageEnd} totalRecords={totalCount}
-              onPrevious={() => setFilter("page", Math.max(1, currentPage - 1))}
-              onNext={() => setFilter("page", Math.min(totalPages, currentPage + 1))}
-            />
-          </div>
-        )}
+        {(!isLoading || isSelectedOnlyView) &&
+          activeTotalCount > ITEMS_PER_PAGE && (
+            <div className="mt-2">
+              <Pagination
+                currentPage={activePage}
+                totalPages={activeTotalPages}
+                pageStart={pageStart}
+                pageEnd={pageEnd}
+                totalRecords={activeTotalCount}
+                onPrevious={() => {
+                  const prevPage = Math.max(1, activePage - 1)
+                  if (isSelectedOnlyView) {
+                    setSelectedViewPage(prevPage)
+                  } else {
+                    setFilter("page", prevPage)
+                  }
+                }}
+                onNext={() => {
+                  const nextPage = Math.min(activeTotalPages, activePage + 1)
+                  if (isSelectedOnlyView) {
+                    setSelectedViewPage(nextPage)
+                  } else {
+                    setFilter("page", nextPage)
+                  }
+                }}
+              />
+            </div>
+          )}
       </div>
 
       {/* Filters bottom sheet / drawer */}
@@ -392,28 +676,54 @@ export default function RecordsPage() {
         zones={filterOptions?.zones ?? []}
         years={filterOptions?.years ?? []}
       />
+
+      {/* Admin Bulk Delete Confirmation Modal */}
+      {isAdmin && (
+        <BulkDeleteConfirmModal
+          isOpen={deleteModalOpen}
+          selectedRecords={selectedRecords}
+          isDeleting={isDeleting}
+          progress={deleteProgress}
+          error={deleteError}
+          onClose={() => {
+            if (!isDeleting) setDeleteModalOpen(false)
+          }}
+          onConfirmDelete={handleConfirmBulkDelete}
+        />
+      )}
     </div>
   )
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────
 
-function StatCard({ label, value, icon, className, valueClass }: { label: string; value: number; icon: React.ReactNode; className: string; valueClass: string }) {
-  return (
-    <div className={`rounded-xl border px-4 py-3 ${className}`}>
-      <div className="flex items-center gap-1.5 mb-1">{icon}<p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">{label}</p></div>
-      <p className={`text-2xl font-bold ${valueClass}`}>{value}</p>
-    </div>
-  )
-}
-
-function EmptyState({ clearFilters, hasFilters }: { clearFilters: () => void; hasFilters: boolean }) {
+function EmptyState({
+  clearFilters,
+  hasFilters,
+}: {
+  clearFilters: () => void
+  hasFilters: boolean
+}) {
   return (
     <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-white p-8 text-center">
       <FiClipboard size={36} className="text-gray-200" />
-      <p className="mt-4 text-base font-bold text-gray-800">{hasFilters ? "No records match these filters" : "No survey records yet"}</p>
-      <p className="mt-1 max-w-sm text-sm text-gray-400">{hasFilters ? "Try adjusting your filters or search query." : "Submit your first earthing survey to see it here."}</p>
-      {hasFilters && <button type="button" onClick={clearFilters} className="mt-5 rounded-xl bg-[#027D3F] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#02612f]">Clear filters</button>}
+      <p className="mt-4 text-base font-bold text-gray-800">
+        {hasFilters ? "No records match these filters" : "No survey records yet"}
+      </p>
+      <p className="mt-1 max-w-sm text-sm text-gray-400">
+        {hasFilters
+          ? "Try adjusting your filters or search query."
+          : "Submit your first earthing survey to see it here."}
+      </p>
+      {hasFilters && (
+        <button
+          type="button"
+          onClick={clearFilters}
+          className="mt-5 rounded-xl bg-[#027D3F] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#02612f]"
+        >
+          Clear filters
+        </button>
+      )}
     </div>
   )
 }

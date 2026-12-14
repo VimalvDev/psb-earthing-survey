@@ -17,10 +17,14 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
-export const metadata = {
+export const metadata: Metadata = {
   title: "PSB Earthing Survey",
   description: "Pan-India earthing inspection system for Punjab & Sind Bank.",
   manifest: "/manifest.json",
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

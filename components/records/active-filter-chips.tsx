@@ -34,10 +34,16 @@ export function ActiveFilterChips({ filters, setFilter, clearFilters, totalActiv
           <Chip label={`Zone: ${filters.zone}`} onRemove={() => setFilter("zone", "")} />
         )}
         {filters.dateFrom && (
-          <Chip label={`From: ${filters.dateFrom}`} onRemove={() => setFilter("dateFrom", "")} />
+          <Chip label={`Visit from: ${filters.dateFrom}`} onRemove={() => setFilter("dateFrom", "")} />
         )}
         {filters.dateTo && (
-          <Chip label={`To: ${filters.dateTo}`} onRemove={() => setFilter("dateTo", "")} />
+          <Chip label={`Visit to: ${filters.dateTo}`} onRemove={() => setFilter("dateTo", "")} />
+        )}
+        {filters.createdFrom && (
+          <Chip label={`Uploaded from: ${filters.createdFrom.replace("T", " ")}`} onRemove={() => setFilter("createdFrom", "")} />
+        )}
+        {filters.createdTo && (
+          <Chip label={`Uploaded to: ${filters.createdTo.replace("T", " ")}`} onRemove={() => setFilter("createdTo", "")} />
         )}
         {filters.pnMin && (
           <Chip label={`PN Min: ${filters.pnMin}`} onRemove={() => setFilter("pnMin", "")} />

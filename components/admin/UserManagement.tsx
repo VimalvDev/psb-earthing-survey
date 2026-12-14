@@ -570,16 +570,16 @@ export function UserTable({
   return (
     <>
       {/* Desktop Table */}
-      <div className="hidden md:block bg-white border border-gray-200 rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="hidden md:block bg-white border border-gray-200 rounded-lg">
+        <div className="overflow-x-auto overflow-y-visible">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                <th className="px-4 py-3 font-bold">User</th>
+                <th className="px-4 py-3 font-bold rounded-tl-lg">User</th>
                 <th className="px-4 py-3 font-bold">Designation & Contact</th>
                 <th className="px-4 py-3 font-bold">Role</th>
                 <th className="px-4 py-3 font-bold">Year Access</th>
-                <th className="px-4 py-3 text-right font-bold w-[60px]"></th>
+                <th className="px-4 py-3 text-right font-bold rounded-tr-lg">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -622,8 +622,7 @@ function UserRow({
 }) {
   const updateRole = useUpdateRole()
   const deleteUser = useDeleteUser()
-  const [showMenu, setShowMenu] = useState(false)
-  
+
   const initials = user.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()
 
   return (
@@ -666,40 +665,32 @@ function UserRow({
       <td className="px-4 py-3">
         <YearAccessDisplay years={user.allowed_years} onManage={onEditYears} />
       </td>
-      <td className="px-4 py-3 text-right relative">
-        <button
-          onClick={() => setShowMenu(!showMenu)}
-          className="p-1.5 text-gray-400 hover:text-gray-900 rounded hover:bg-gray-200 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
-          aria-label="Actions"
-        >
-          <FiMoreVertical size={16} />
-        </button>
-        
-        {showMenu && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
-            <div className="absolute right-6 top-8 w-44 bg-white border border-gray-200 rounded-md z-20 py-1 text-left opacity-0 animate-[fadeInUp_0.1s_ease-out_both]">
-              <button
-                onClick={() => { setShowMenu(false); onSetPassword() }}
-                className="w-full text-left px-4 py-2 text-[12px] font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-              >
-                <FiKey size={13} className="text-gray-400" /> Reset Password
-              </button>
-              <div className="h-px bg-gray-100 my-1" />
-              <button
-                onClick={() => { 
-                  if (confirm("Delete User? This action cannot be undone.")) {
-                    deleteUser.mutate(user.id);
-                  }
-                  setShowMenu(false);
-                }}
-                className="w-full text-left px-4 py-2 text-[12px] font-medium text-[#D81F26] hover:bg-red-50 flex items-center gap-2"
-              >
-                <FiTrash2 size={13} /> Delete User
-              </button>
-            </div>
-          </>
-        )}
+      <td className="px-4 py-3 text-right">
+        <div className="inline-flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={onSetPassword}
+            title={`Set password for ${user.name}`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-gray-700 transition hover:border-[#027D3F] hover:text-[#027D3F] hover:bg-[#F4FAF6]"
+          >
+            <FiKey size={12} />
+            Password
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm(`Delete ${user.name}? This action cannot be undone.`)) {
+                deleteUser.mutate(user.id)
+              }
+            }}
+            disabled={deleteUser.isPending}
+            title={`Delete ${user.name}`}
+            aria-label={`Delete ${user.name}`}
+            className="inline-flex items-center justify-center rounded-md border border-gray-200 bg-white p-1.5 text-gray-400 transition hover:border-red-200 hover:bg-red-50 hover:text-[#D81F26] disabled:opacity-50"
+          >
+            {deleteUser.isPending ? <FiLoader size={13} className="animate-spin" /> : <FiTrash2 size={13} />}
+          </button>
+        </div>
       </td>
     </tr>
   )
@@ -738,39 +729,49 @@ function MobileUserCard({
           </div>
         </div>
         
-        <div className="relative">
-          <button 
-            onClick={() => setShowMenu(!showMenu)} 
-            className="p-1.5 -m-1.5 text-gray-400 hover:text-gray-900 rounded-md hover:bg-gray-100"
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onSetPassword}
+            className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 hover:border-[#027D3F] hover:text-[#027D3F]"
           >
-            <FiMoreVertical size={16} />
+            <FiKey size={12} /> Password
           </button>
-          
-          {showMenu && (
-            <>
-              <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
-              <div className="absolute right-0 mt-1 w-44 bg-white border border-gray-200 rounded-md z-20 py-1 overflow-hidden opacity-0 animate-[fadeInUp_0.1s_ease-out_both]">
-                <button
-                  onClick={() => { setShowMenu(false); onSetPassword() }}
-                  className="w-full text-left px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                >
-                  <FiKey size={14} className="text-gray-400" /> Set Password
-                </button>
-                <div className="h-px bg-gray-100 my-1" />
-                <button
-                  onClick={() => { 
-                    if (confirm("Delete User? This action cannot be undone.")) {
-                      deleteUser.mutate(user.id);
-                    }
-                    setShowMenu(false);
-                  }}
-                  className="w-full text-left px-4 py-2 text-[13px] font-medium text-[#D81F26] hover:bg-red-50 flex items-center gap-2"
-                >
-                  <FiTrash2 size={14} /> Delete User
-                </button>
-              </div>
-            </>
-          )}
+          <div className="relative">
+            <button 
+              onClick={() => setShowMenu(!showMenu)} 
+              className="p-1.5 text-gray-400 hover:text-gray-900 rounded-md hover:bg-gray-100"
+              aria-label="More actions"
+            >
+              <FiMoreVertical size={16} />
+            </button>
+            
+            {showMenu && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
+                <div className="absolute right-0 mt-1 w-44 bg-white border border-gray-200 rounded-md z-20 py-1 overflow-hidden opacity-0 animate-[fadeInUp_0.1s_ease-out_both]">
+                  <button
+                    onClick={() => { setShowMenu(false); onSetPassword() }}
+                    className="w-full text-left px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                  >
+                    <FiKey size={14} className="text-gray-400" /> Set Password
+                  </button>
+                  <div className="h-px bg-gray-100 my-1" />
+                  <button
+                    onClick={() => { 
+                      if (confirm("Delete User? This action cannot be undone.")) {
+                        deleteUser.mutate(user.id);
+                      }
+                      setShowMenu(false);
+                    }}
+                    className="w-full text-left px-4 py-2 text-[13px] font-medium text-[#D81F26] hover:bg-red-50 flex items-center gap-2"
+                  >
+                    <FiTrash2 size={14} /> Delete User
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
