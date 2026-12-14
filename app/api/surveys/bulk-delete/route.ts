@@ -1,36 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
-import { createClient } from "@/lib/supabase/server"
+import { requireUser } from "@/lib/server/require-user"
 import { createAdminClient } from "@/lib/supabase/admin"
 
-const ADMIN_EMAILS = ["psbsisify@gmail.com", "vimalverma8287@gmail.com"]
 const MAX_BATCH_SIZE = 100
 const STORAGE_LIST_CONCURRENCY = 10
 
 // POST /api/surveys/bulk-delete — admin only, deletes up to MAX_BATCH_SIZE surveys per call
 export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const isAdminEmail = ADMIN_EMAILS.includes(user.email ?? "")
+    const { error: authError } = await requireUser({ admin: true })
+    if (authError) return authError
     const admin = createAdminClient()
-
-    const { data: engineer } = await admin
-      .from("engineers")
-      .select("role")
-      .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-      .single()
-
-    const canDelete = isAdminEmail || engineer?.role === "admin"
-    if (!canDelete) {
-      return NextResponse.json({ error: "Forbidden — admin only" }, { status: 403 })
-    }
 
     const body = await req.json().catch(() => null)
     const rawIds: unknown = body?.ids

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/server/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSurveyPhotoUrl } from "@/lib/survey-photo-url";
 import JSZip from "jszip";
@@ -10,6 +10,9 @@ export const maxDuration = 300;
 const CONCURRENCY = 25;
 
 // ─── Module-level ZIP cache (survives across requests in the same process) ───
+// shortcut: per-instance memory only. On serverless hosts (Vercel) the ?action=download request
+// can land on a different instance than the SSE build and get "ZIP not ready" (404); the whole
+// ZIP is also held in RAM. Upgrade: upload the ZIP to private storage and track it in export_jobs.
 interface CachedZip {
   buffer: Buffer;
   timestamp: number;
@@ -34,15 +37,9 @@ export async function GET(req: NextRequest) {
   if (!year) return new Response("No year provided", { status: 400 });
 
   // Auth
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return new Response("Unauthorized", { status: 401 });
-
-  const { data: profile } = await supabase
-    .from("engineers")
-    .select("allowed_years")
-    .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-    .single();
+  const { caller, error: authError } = await requireUser();
+  if (authError) return authError;
+  const profile = caller.engineer;
 
   if (profile?.allowed_years && profile.allowed_years.length > 0) {
     if (!profile.allowed_years.includes(year)) {

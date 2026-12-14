@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { isValidSitePhoto } from "@/lib/survey-photo-url"
-
-const ADMIN_EMAILS = ["psbsisify@gmail.com", "vimalverma8287@gmail.com"]
+import { deriveFinancialYear } from "@/lib/financial-year"
+import { requireUser } from "@/lib/server/require-user"
 
 // Columns an admin may edit; ids, timestamps, financial_year and branch_id stay server-controlled.
 const EDITABLE_COLUMNS = [
@@ -20,10 +20,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
+  const { caller, error: authError } = await requireUser()
+  if (authError) return authError
   const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   const { data, error } = await supabase
     .from("surveys")
@@ -33,8 +32,7 @@ export async function GET(
 
   if (error || !data) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-  const isAdmin = ADMIN_EMAILS.includes(user.email ?? "")
-  if (!isAdmin && data.surveyor_emp_id !== user.user_metadata?.emp_id) {
+  if (!caller.isAdmin && (!caller.engineer?.emp_id || data.surveyor_emp_id !== caller.engineer.emp_id)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 
@@ -47,21 +45,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-  const isAdminEmail = ADMIN_EMAILS.includes(user.email ?? "")
+  const { error: authError } = await requireUser({ admin: true })
+  if (authError) return authError
   const admin = createAdminClient()
-  const { data: engineer } = await admin
-    .from("engineers")
-    .select("role")
-    .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-    .single()
-
-  const canEdit = isAdminEmail || engineer?.role === "admin"
-  if (!canEdit) return NextResponse.json({ error: "Forbidden — admin only" }, { status: 403 })
 
   const body = await req.json()
   const input = body?.surveyUpdate ?? body ?? {}
@@ -75,6 +61,42 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid site photo URL." }, { status: 400 })
   }
 
+  // Keep the server-derived columns in sync when the fields they come from change.
+  // Only recompute on an actual change so legacy rows with odd date formats stay editable.
+  const { data: current, error: currentError } = await admin
+    .from("surveys")
+    .select("visit_date, bic")
+    .eq("id", id)
+    .single()
+  if (currentError || !current) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+  if (surveyUpdate.visit_date !== undefined && surveyUpdate.visit_date !== current.visit_date) {
+    const fy = deriveFinancialYear(String(surveyUpdate.visit_date ?? ""))
+    if (!fy) {
+      return NextResponse.json(
+        { error: "Invalid visit date. Expected format: YYYY-MM-DD" },
+        { status: 400 }
+      )
+    }
+    surveyUpdate.financial_year = fy
+  }
+
+  const newBic = String(surveyUpdate.bic ?? "").trim().toUpperCase()
+  if (surveyUpdate.bic !== undefined && newBic !== String(current.bic ?? "").trim().toUpperCase()) {
+    const { data: branchRow } = await admin
+      .from("branches")
+      .select("id")
+      .ilike("bic", newBic.replace(/[\\%_]/g, (c) => `\\${c}`))
+      .maybeSingle()
+    if (!newBic || !branchRow) {
+      return NextResponse.json(
+        { error: "Branch code not found. The branch must exist in the master branches table." },
+        { status: 400 }
+      )
+    }
+    surveyUpdate.branch_id = branchRow.id
+  }
+
   const { data, error } = await admin
     .from("surveys")
     .update({ ...surveyUpdate, updated_at: new Date().toISOString() })
@@ -82,7 +104,15 @@ export async function PATCH(
     .select()
     .single()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    if (error.code === "23505" && error.message?.includes("idx_surveys_bic_financial_year_unique")) {
+      return NextResponse.json(
+        { error: "A report already exists for this branch for the selected financial year." },
+        { status: 409 }
+      )
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
   return NextResponse.json({ survey: data })
 }
 
@@ -93,23 +123,9 @@ export async function DELETE(
 ) {
   const { id } = await params
 
-  // Use server client for auth check
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-
-  const isAdminEmail = ADMIN_EMAILS.includes(user.email ?? "")
-
-  // Also check role in engineers table
+  const { error: authError } = await requireUser({ admin: true })
+  if (authError) return authError
   const admin = createAdminClient()
-  const { data: engineer } = await admin
-    .from("engineers")
-    .select("role")
-    .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-    .single()
-
-  const canDelete = isAdminEmail || engineer?.role === "admin"
-  if (!canDelete) return NextResponse.json({ error: "Forbidden — admin only" }, { status: 403 })
 
   // Use admin client to bypass RLS for delete
   // Fetch survey_id first to delete associated photos

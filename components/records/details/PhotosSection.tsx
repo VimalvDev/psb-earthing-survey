@@ -23,7 +23,7 @@ export function PhotosSection({ r, editData, editing, setEditData, setPreviewIma
           <PhotoCapture
             surveyId={r.survey_id}
             photos={editData.site_photo ?? r.site_photo ?? {}}
-            onChange={(p) => setEditData((prev) => ({ ...prev, site_photo: p }))}
+            onChange={(update) => setEditData((prev) => ({ ...prev, site_photo: update(prev.site_photo ?? r.site_photo ?? {}) }))}
           />
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">

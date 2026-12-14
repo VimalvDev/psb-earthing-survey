@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
 import { FiPlus, FiList, FiBarChart2, FiLogOut, FiShield, FiSettings, FiMenu, FiX, FiDownload } from "react-icons/fi"
+import { useQueryClient } from "@tanstack/react-query"
 import { createClient } from "@/lib/supabase/client"
 
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
@@ -51,6 +52,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
+  const queryClient = useQueryClient()
 
   const { data: user, isLoading: userLoading } = useCurrentUser()
   const { canInstall, promptInstall } = usePwaInstall()
@@ -58,6 +60,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   async function handleLogout() {
     await supabase.auth.signOut()
+    // Drop every cached query so the next user on this device never sees this user's data/role
+    queryClient.clear()
     router.push("/login")
   }
 

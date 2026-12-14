@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { FiLock, FiCheck, FiLoader, FiUser, FiEye, FiEyeOff } from "react-icons/fi"
 import { createClient } from "@/lib/supabase/client"
 import { useChangeOwnPassword } from "@/components/admin/hooks"
@@ -76,7 +77,10 @@ function Field({ label, value, capitalize, disabled, onChange }: { label: string
 }
 
 function ProfileForm({ profile, onChange }: { profile: Profile | null; onChange: (p: Profile) => void }) {
+  const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
+  // Snapshot taken when editing starts, restored on Cancel
+  const savedProfileRef = useRef<Profile | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
@@ -104,6 +108,8 @@ function ProfileForm({ profile, onChange }: { profile: Profile | null; onChange:
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Failed to update profile")
 
+      // Sidebar/header read the cached current user; refresh it with the new details
+      queryClient.invalidateQueries({ queryKey: ["current-user"] })
       setIsEditing(false)
     } catch (err: any) {
       setError(err.message)
@@ -121,7 +127,10 @@ function ProfileForm({ profile, onChange }: { profile: Profile | null; onChange:
         </div>
         {!isEditing && (
           <button
-            onClick={() => setIsEditing(true)}
+            onClick={() => {
+              savedProfileRef.current = profile
+              setIsEditing(true)
+            }}
             className="text-sm font-semibold text-[#027D3F] hover:underline"
           >
             Edit details
@@ -183,7 +192,11 @@ function ProfileForm({ profile, onChange }: { profile: Profile | null; onChange:
           {error ? <p className="text-xs text-[#D81F26]">{error}</p> : <div />}
           <div className="flex gap-2">
             <button
-              onClick={() => setIsEditing(false)}
+              onClick={() => {
+                if (savedProfileRef.current) onChange(savedProfileRef.current)
+                setError("")
+                setIsEditing(false)
+              }}
               className="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50"
             >
               Cancel

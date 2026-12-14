@@ -8,6 +8,7 @@ import { saveAs } from "file-saver";
 import { createClient } from "@/lib/supabase/client";
 import { EditScheduleModal } from "./EditScheduleModal";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { nextFinancialYear } from "@/lib/financial-year";
 
 interface ExportControlsProps {
   year: string;
@@ -227,12 +228,16 @@ export function ExportControls({ year }: ExportControlsProps) {
         fromB += 1000
       }
 
+      // New-installation rows also show surveys already done in the following FY
+      const nextYear = nextFinancialYear(year)
+      const years = nextYear ? [year, nextYear] : [year]
+
       let surveysData: any[] = []
       let fromS = 0
       while (true) {
         const { data, error } = await supabase.from("surveys")
           .select("id, branch_id, bic, visit_date, district, financial_year")
-          .in("financial_year", [year, "2026-27"])
+          .in("financial_year", years)
           .order("id", { ascending: true })
           .range(fromS, fromS + 999)
         if (error) throw error
@@ -274,7 +279,7 @@ export function ExportControls({ year }: ExportControlsProps) {
           if (!currentYearSurveysByBranchId.has(s.branch_id) || new Date(s.visit_date) > new Date(currentYearSurveysByBranchId.get(s.branch_id).visit_date)) {
             currentYearSurveysByBranchId.set(s.branch_id, s)
           }
-        } else if (s.financial_year === "2026-27") {
+        } else if (nextYear && s.financial_year === nextYear) {
           if (!nextYearSurveysByBranchId.has(s.branch_id) || new Date(s.visit_date) > new Date(nextYearSurveysByBranchId.get(s.branch_id).visit_date)) {
             nextYearSurveysByBranchId.set(s.branch_id, s)
           }

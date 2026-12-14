@@ -8,6 +8,12 @@ import {
   toCreatedAtBoundIso,
 } from "./types"
 
+// Makes user text safe inside a PostgREST `.or()` ilike value: quoting neutralises , ( ) . :
+// and backslash-escaping keeps % _ literal (PostgREST unescapes one level, LIKE the other).
+export function escapeOrSearch(term: string) {
+  return term.replace(/\*/g, "").replace(/[\\%_]/g, "\\\\$&").replace(/"/g, '\\"')
+}
+
 export function applyAllowedYears(q: any, allowed_years?: string[]) {
   if (allowed_years && allowed_years.length > 0) {
     const orConditions = allowed_years.map((year) => `financial_year.eq.${year}`)
@@ -30,8 +36,9 @@ export function applyRecordFilters(
 
   const search = filters.search.trim()
   if (search) {
+    const v = `"%${escapeOrSearch(search)}%"`
     q = q.or(
-      `branch_name.ilike.%${search}%,bic.ilike.%${search}%,district.ilike.%${search}%,state.ilike.%${search}%,surveyor_emp_id.ilike.%${search}%`
+      `branch_name.ilike.${v},bic.ilike.${v},district.ilike.${v},state.ilike.${v},surveyor_emp_id.ilike.${v}`
     )
   }
 
@@ -65,12 +72,59 @@ export function applyRecordFilters(
   const createdToIso = toCreatedAtBoundIso(filters.createdTo, "end")
   if (createdToIso) q = q.lte("created_at", createdToIso)
 
-  if (filters.pnMin) q = q.gte("readings->>EP-1::numeric", filters.pnMin)
-  if (filters.pnMax) q = q.lte("readings->>EP-1::numeric", filters.pnMax)
-  if (filters.peMin) q = q.gte("readings->>EP-2::numeric", filters.peMin)
-  if (filters.peMax) q = q.lte("readings->>EP-2::numeric", filters.peMax)
-
+  // Reading min/max (pnMin…peMax) are applied in JS by fetchReadingMatches: readings are
+  // stored as JSON strings and PostgREST ignores `::numeric` casts in filters.
   return q
+}
+
+export function hasReadingFilters(f: Filters) {
+  return !!(f.pnMin || f.pnMax || f.peMin || f.peMax)
+}
+
+export function matchesReadingFilters(readings: Record<string, string> | null | undefined, f: Filters) {
+  const within = (raw: string | undefined, min: string, max: string) => {
+    if (!min && !max) return true
+    const n = parseFloat(raw ?? "")
+    if (Number.isNaN(n)) return false
+    if (min && n < parseFloat(min)) return false
+    if (max && n > parseFloat(max)) return false
+    return true
+  }
+  return within(readings?.["EP-1"], f.pnMin, f.pnMax) && within(readings?.["EP-2"], f.peMin, f.peMax)
+}
+
+// shortcut: scans every row matching the other filters to compare readings numerically;
+// replace with a numeric generated column / RPC once schema changes are allowed.
+async function fetchReadingMatches(
+  supabase: SupabaseClient,
+  filters: Filters,
+  sortBy: SortBy,
+  allowed_years?: string[],
+  options?: { includeAllCategories?: boolean; skipStatus?: boolean }
+): Promise<{ id: string; overall_status: string | null }[]> {
+  const join = options?.includeAllCategories ? "branches(branch_category)" : "branches!inner(branch_category)"
+  const matches: { id: string; overall_status: string | null }[] = []
+  for (let from = 0; ; from += CHUNK_SIZE) {
+    let q = supabase.from("surveys").select(`id, overall_status, readings, ${join}`)
+    q = applyRecordSort(applyRecordFilters(q, filters, allowed_years, options), sortBy)
+    const { data, error } = await q.range(from, from + CHUNK_SIZE - 1)
+    if (error) throw error
+    for (const row of (data ?? []) as unknown as { id: string; overall_status: string | null; readings: Record<string, string> | null }[]) {
+      if (matchesReadingFilters(row.readings, filters)) matches.push({ id: row.id, overall_status: row.overall_status })
+    }
+    if (!data || data.length < CHUNK_SIZE) return matches
+  }
+}
+
+// Fetches full rows for the given ids (in chunks, to keep URLs short) in the given order.
+async function fetchRowsByIds(supabase: SupabaseClient, selectCols: string, ids: string[]) {
+  const byId = new Map<string, SurveyRecord>()
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from("surveys").select(selectCols).in("id", ids.slice(i, i + 200))
+    if (error) throw error
+    for (const r of mapSurveyRows(data as unknown[])) byId.set(r.id, r)
+  }
+  return ids.map((id) => byId.get(id)).filter((r): r is SurveyRecord => !!r)
 }
 
 export function applyRecordSort(q: any, sortBy: SortBy) {
@@ -110,17 +164,21 @@ export async function fetchRecordsPage(
   page: number,
   allowed_years?: string[]
 ) {
-  let q = supabase
-    .from("surveys")
-    .select(
-      "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, readings, remarks, next_inspection_date, equipment, site_photo, created_at, branches!inner(branch_category)",
-      { count: "exact" }
-    )
+  const selectCols =
+    "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, readings, remarks, next_inspection_date, equipment, site_photo, created_at, branches!inner(branch_category)"
+  const from = (page - 1) * ITEMS_PER_PAGE
+
+  if (hasReadingFilters(filters)) {
+    const matches = await fetchReadingMatches(supabase, filters, sortBy, allowed_years)
+    const pageIds = matches.slice(from, from + ITEMS_PER_PAGE).map((m) => m.id)
+    return { records: await fetchRowsByIds(supabase, selectCols, pageIds), total: matches.length }
+  }
+
+  let q = supabase.from("surveys").select(selectCols, { count: "exact" })
 
   q = applyRecordFilters(q, filters, allowed_years)
   q = applyRecordSort(q, sortBy)
 
-  const from = (page - 1) * ITEMS_PER_PAGE
   const { data, error, count } = await q.range(from, from + ITEMS_PER_PAGE - 1)
   if (error) throw error
 
@@ -132,6 +190,14 @@ export async function fetchRecordsStats(
   filters: Filters,
   allowed_years?: string[]
 ) {
+  if (hasReadingFilters(filters)) {
+    const matches = await fetchReadingMatches(supabase, filters, "newest", allowed_years, { skipStatus: true })
+    return {
+      pass: matches.filter((m) => m.overall_status === "Pass").length,
+      fail: matches.filter((m) => m.overall_status === "Flagged" || m.overall_status === "Fail").length,
+    }
+  }
+
   const [p, f] = await Promise.all([
     applyRecordFilters(
       supabase
@@ -219,6 +285,14 @@ export async function fetchRecordsRange(
     const cappedTo = Math.min(safeTo, safeFrom + MAX_RANGE_FETCH - 1)
     startIndex = safeFrom - 1
     endIndex = cappedTo - 1
+  }
+
+  if (hasReadingFilters(effectiveFilters)) {
+    const matches = await fetchReadingMatches(supabase, effectiveFilters, effectiveSort, allowed_years, {
+      includeAllCategories,
+    })
+    const ids = matches.slice(startIndex, endIndex + 1).map((m) => m.id)
+    return { records: await fetchRowsByIds(supabase, selectCols, ids), totalMatching: matches.length }
   }
 
   const collected: SurveyRecord[] = []

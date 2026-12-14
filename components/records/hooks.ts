@@ -4,6 +4,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query"
 import { createClient } from "@/lib/supabase/client"
 import { Filters, SortBy, SurveyRecord, ITEMS_PER_PAGE } from "./types"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
+import { escapeOrSearch } from "./query"
 
 export function buildQuery(supabase: ReturnType<typeof createClient>, filters: Filters, sortBy: SortBy) {
   let q = supabase.from("surveys").select(
@@ -17,8 +18,9 @@ export function buildQuery(supabase: ReturnType<typeof createClient>, filters: F
 
   const search = filters.search.trim()
   if (search) {
+    const v = `"%${escapeOrSearch(search)}%"`
     q = q.or(
-      `branch_name.ilike.%${search}%,bic.ilike.%${search}%,district.ilike.%${search}%,state.ilike.%${search}%,surveyor_emp_id.ilike.%${search}%`
+      `branch_name.ilike.${v},bic.ilike.${v},district.ilike.${v},state.ilike.${v},surveyor_emp_id.ilike.${v}`
     )
   }
   if (filters.status !== "All") q = q.eq("overall_status", filters.status)
@@ -87,7 +89,10 @@ export function useSurveyStats(filters: Filters) {
         }
         q = applyAllowedYears(q, user?.allowed_years)
         const search = filters.search.trim()
-        if (search) q = q.or(`branch_name.ilike.%${search}%,bic.ilike.%${search}%,district.ilike.%${search}%,state.ilike.%${search}%`)
+        if (search) {
+          const v = `"%${escapeOrSearch(search)}%"`
+          q = q.or(`branch_name.ilike.${v},bic.ilike.${v},district.ilike.${v},state.ilike.${v}`)
+        }
         
         if (filters.state) {
           const { getStateAliases } = require("@/components/summary/states")

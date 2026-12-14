@@ -43,7 +43,8 @@ const SLOTS: PhotoSlot[] = [
 interface PhotoCaptureProps {
   surveyId: string
   photos: Record<string, string>   // { form: url, site: url, other: url }
-  onChange: (photos: Record<string, string>) => void
+  // Functional updater so concurrent uploads in different slots don't overwrite each other
+  onChange: (update: (prev: Record<string, string>) => Record<string, string>) => void
 }
 
 // ── Compression ────────────────────────────────────────────────────────────
@@ -138,7 +139,7 @@ export function PhotoCapture({ surveyId, photos, onChange }: PhotoCaptureProps) 
         .from("survey-photos")
         .getPublicUrl(path)
 
-      onChange({ ...photos, [slot.key]: data.publicUrl })
+      onChange((prev) => ({ ...prev, [slot.key]: data.publicUrl }))
     } catch (err) {
       setErrors((prev) => ({
         ...prev,
@@ -151,9 +152,11 @@ export function PhotoCapture({ surveyId, photos, onChange }: PhotoCaptureProps) 
   }
 
   function handleRemove(slot: PhotoSlot) {
-    const updated = { ...photos }
-    delete updated[slot.key]
-    onChange(updated)
+    onChange((prev) => {
+      const updated = { ...prev }
+      delete updated[slot.key]
+      return updated
+    })
     setPreviews((prev) => {
       const next = { ...prev }
       if (next[slot.key]) URL.revokeObjectURL(next[slot.key])

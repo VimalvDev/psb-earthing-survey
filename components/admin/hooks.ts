@@ -57,23 +57,23 @@ export function useAllUsers() {
   })
 }
 
+// Role / year-access changes go through a verified admin API route, not direct table writes
+async function updateUser(body: { userId: string; role?: Role; allowed_years?: string[] }) {
+  const res = await fetch("/api/admin/update-user", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error ?? "Failed to update user")
+}
+
 // ── Update a user's role ─────────────────────────────────────────────────
 export function useUpdateRole() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ id, role }: { id: string; role: Role }) => {
-      const { data, error } = await supabase
-        .from("engineers")
-        .update({ role })
-        .eq("id", id)
-        .select()
-
-      if (error) throw error
-      if (!data || data.length === 0) {
-        throw new Error("Update blocked — likely an RLS policy issue. Check that the 'Admins can update roles' policy exists on the engineers table.")
-      }
-    },
+    mutationFn: ({ id, role }: { id: string; role: Role }) => updateUser({ userId: id, role }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "users"] })
     },
@@ -88,18 +88,8 @@ export function useUpdateAllowedYears() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ id, allowed_years }: { id: string; allowed_years: string[] }) => {
-      const { data, error } = await supabase
-        .from("engineers")
-        .update({ allowed_years })
-        .eq("id", id)
-        .select()
-
-      if (error) throw error
-      if (!data || data.length === 0) {
-        throw new Error("Update blocked — likely an RLS policy issue.")
-      }
-    },
+    mutationFn: ({ id, allowed_years }: { id: string; allowed_years: string[] }) =>
+      updateUser({ userId: id, allowed_years }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "users"] })
     },
@@ -301,6 +291,9 @@ export function useDeleteUser() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "users"] })
+    },
+    onError: (err) => {
+      alert(err instanceof Error ? err.message : "Failed to delete user")
     },
   })
 }

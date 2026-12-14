@@ -113,7 +113,7 @@ export function useCoverageStats(year?: string, category?: BranchCategory, allow
 
       const uni = universe ?? 0
       const sub = submitted ?? 0
-      const remaining = uni - sub
+      const remaining = Math.max(0, uni - sub)
       let coverage = 0
       if (uni > 0) {
         coverage = (sub / uni) * 100

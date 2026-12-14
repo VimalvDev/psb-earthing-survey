@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
 import Image from "next/image"
 import {
   FiEye, FiEyeOff, FiUser, FiLock,
@@ -12,6 +13,7 @@ type View = "login" | "forgot"
 
 export default function LoginPage() {
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   const [view, setView] = useState<View>("login")
 
@@ -58,6 +60,8 @@ export default function LoginPage() {
       setLoading(false)
     }
 
+    // Session may have expired without a logout; never reuse a previous user's cached data
+    queryClient.clear()
     router.push("/dashboard/survey")
     router.refresh()
   }
@@ -380,20 +384,6 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <style jsx global>{`
-        @keyframes fadeInUp {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @keyframes needleSweep {
-          from { transform: rotate(-90deg); }
-          to { transform: rotate(8deg); }
-        }
-        @keyframes popIn {
-          from { opacity: 0; transform: scale(0.95); }
-          to { opacity: 1; transform: scale(1); }
-        }
-      `}</style>
     </main>
   )
 }

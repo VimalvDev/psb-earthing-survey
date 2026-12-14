@@ -355,7 +355,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
       const res = await fetch("/api/admin/save-branches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ branches: branchesToUpsert, deletedBics, surveyUpdates, scheduleRows })
+        body: JSON.stringify({ branches: branchesToUpsert, deletedBics, surveyUpdates, scheduleRows, financialYear: year })
       });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));

@@ -74,15 +74,21 @@ async function fetchFilterOptions(
   allowed_years?: string[],
   category?: BranchCategory
 ) {
-  let q = supabase
-    .from("surveys")
-    .select(
-      "state, district, zone, financial_year, branches!inner(branch_category)"
-    )
-  q = q.eq("branches.branch_category", category || "existing_amc")
-  q = applyAllowedYears(q, allowed_years)
-  const { data } = await q
-  if (!data) return { states: [], districts: [], zones: [], years: [] }
+  // Page through all rows: a single select is capped at 1000 rows by Supabase
+  const data: { state: string | null; district: string | null; zone: string | null; financial_year: string | null }[] = []
+  for (let from = 0; ; from += 1000) {
+    let q = supabase
+      .from("surveys")
+      .select(
+        "state, district, zone, financial_year, branches!inner(branch_category)"
+      )
+    q = q.eq("branches.branch_category", category || "existing_amc")
+    q = applyAllowedYears(q, allowed_years)
+    const { data: chunk, error } = await q.order("id").range(from, from + 999)
+    if (error) throw error
+    data.push(...(chunk ?? []))
+    if (!chunk || chunk.length < 1000) break
+  }
 
   const allStates = ALL_STATES.map((s) => s.label).sort()
 

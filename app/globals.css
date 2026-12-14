@@ -142,3 +142,19 @@
 
 
 }
+
+/* Login page entrance animations. Defined here (not in a <style jsx global> block) so they
+   ship in the server-rendered CSS: elements start at opacity-0 and must have their keyframes
+   before first paint, or they stay invisible until a re-render. */
+@keyframes fadeInUp {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes needleSweep {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(8deg); }
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}

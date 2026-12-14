@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored AI-tool skill copies, not app code
+    ".agent/**",
+    ".claude/**",
+    ".gemini/**",
   ]),
 ]);
 

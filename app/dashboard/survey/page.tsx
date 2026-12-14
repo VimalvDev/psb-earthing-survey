@@ -213,17 +213,33 @@ export default function NewSurveyPage() {
         : null,
     };
 
-    const res = await fetch("/api/surveys", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    try {
+      const res = await fetch("/api/surveys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
 
-    if (!res.ok) {
+      if (!res.ok) {
+        // Body may not be JSON (e.g. 413 from the host when the payload is too large)
+        const data = await res.json().catch(() => null);
+        throw new Error(
+          data?.error ??
+            (res.status === 413
+              ? "Submission is too large (photos/signature). Please retake with a smaller image."
+              : `Submission failed (HTTP ${res.status}). Please try again.`)
+        );
+      }
+    } catch (err) {
       setSubmitting(false);
       setSaveState("Unsaved changes");
-      const { error } = await res.json();
-      setSubmitError(error ?? "Submission failed. Please try again.");
+      setSubmitError(
+        err instanceof TypeError
+          ? "Network error. Check your connection and try again."
+          : err instanceof Error
+            ? err.message
+            : "Submission failed. Please try again."
+      );
       return;
     }
 

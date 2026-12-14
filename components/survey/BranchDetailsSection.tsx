@@ -46,30 +46,40 @@ export function BranchDetailsSection({ onChange, values }: BranchDetailsSectionP
   const [showSecondPhone, setShowSecondPhone] = useState(false);
   const [branchCategory, setBranchCategory] = useState<BranchCategory | null>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  const latestLookupRef = useRef(0);
 
   const supabase = createClient();
 
   async function fetchBranchByCode(code: string) {
     if (!code || code.length < 3) {
+      latestLookupRef.current++; // cancel any in-flight lookup for a longer code
+      setLoading(false);
       setExistingSurveys([]);
       return;
     }
+    // Only the newest lookup may update the form; slower earlier responses are dropped
+    const lookupId = ++latestLookupRef.current;
     setLoading(true);
     setNotFound(false);
+
+    // Escape LIKE wildcards so "A0_1" can't match other branch codes
+    const pattern = code.replace(/[\\%_]/g, (c) => `\\${c}`);
 
     // Fetch branch info — only the fields this component needs
     const { data, error } = await supabase
       .from("branches")
       .select("bic, branch_name, zone, district, state, address, manager_name, phone_no, branch_category")
-      .ilike("bic", code)
+      .ilike("bic", pattern)
       .single();
 
     // Check for existing surveys
     const { data: surveysData } = await supabase
       .from("surveys")
       .select("id, visit_date")
-      .ilike("bic", code)
+      .ilike("bic", pattern)
       .order("created_at", { ascending: false });
+
+    if (lookupId !== latestLookupRef.current) return;
 
     if (surveysData && surveysData.length > 0) {
       setExistingSurveys(surveysData);

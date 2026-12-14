@@ -44,18 +44,22 @@ export default function SummaryPage() {
   const [activeCategory, setActiveCategory] = useState<BranchCategory>("existing_amc");
   const { data: filterOptions } = useFilterOptions(activeCategory);
 
-  const defaultYear = user?.allowed_years && user.allowed_years.length > 0 ? user.allowed_years[0] : "";
-  const effectiveYear = selectedYear === "auto" ? defaultYear : selectedYear;
+  // allowed_years: empty/null = all years; ["NONE"] = no access (sentinel, never a real year)
+  const isYearRestricted = !!user?.allowed_years && user.allowed_years.length > 0;
+  const allowedRealYears = (user?.allowed_years ?? []).filter(y => y !== "NONE").sort((a, b) => b.localeCompare(a));
 
   // Filter available years by the user's allowed_years (if restricted)
   const availableYears = (() => {
     const allYears = filterOptions?.years ?? [];
-    if (user?.allowed_years && user.allowed_years.length > 0) {
-      return allYears.filter(y => user.allowed_years!.includes(y));
+    if (isYearRestricted) {
+      return allYears.filter(y => allowedRealYears.includes(y));
     }
     return allYears;
   })();
-  const isYearRestricted = user?.allowed_years && user.allowed_years.length > 0;
+
+  // Default to the newest year the user can see, so coverage/export load without a manual pick
+  const defaultYear = availableYears[0] ?? allowedRealYears[0] ?? "";
+  const effectiveYear = selectedYear === "auto" ? defaultYear : selectedYear;
 
   const filters = { ...DEFAULT_FILTERS, year: effectiveYear, category: activeCategory };
 

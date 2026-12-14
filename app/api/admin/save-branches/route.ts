@@ -1,28 +1,14 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/server/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import * as XLSX from "xlsx";
 
 export async function POST(request: Request) {
   try {
-    // Verify caller is an admin (role read with the admin client so it doesn't depend on RLS)
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const { error: authError } = await requireUser({ admin: true });
+    if (authError) return authError;
 
-    const { data: caller } = await createAdminClient()
-      .from("engineers")
-      .select("role")
-      .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-      .single();
-
-    if (caller?.role !== "admin") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const { branches, deletedBics, surveyUpdates, scheduleRows } = await request.json();
+    const { branches, deletedBics, surveyUpdates, scheduleRows, financialYear } = await request.json();
 
     if (!branches || !Array.isArray(branches)) {
       return NextResponse.json(
@@ -51,8 +37,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: upsertError.message }, { status: 500 });
     }
 
-    // Update surveys if provided
+    // Update surveys if provided — only within the schedule's financial year, never history
     if (surveyUpdates && Array.isArray(surveyUpdates) && surveyUpdates.length > 0) {
+      if (typeof financialYear !== "string" || !/^\d{4}-\d{2}$/.test(financialYear)) {
+        return NextResponse.json(
+          { error: "financialYear (e.g. 2025-26) is required when changing surveyors." },
+          { status: 400 }
+        );
+      }
       for (const update of surveyUpdates) {
         if (!update.bic || !update.surveyor_emp_id) continue;
         
@@ -63,7 +55,8 @@ export async function POST(request: Request) {
             surveyor_name: update.surveyor_name,
             surveyor_email: update.surveyor_email
           })
-          .eq("bic", update.bic);
+          .eq("bic", update.bic)
+          .eq("financial_year", financialYear);
           
         if (surveyErr) console.warn("Failed to update survey for", update.bic, surveyErr);
       }

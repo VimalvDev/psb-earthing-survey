@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createClient } from "@/lib/supabase/server"
+import { requireUser } from "@/lib/server/require-user"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export async function POST(req: Request) {
@@ -15,21 +15,8 @@ export async function POST(req: Request) {
   }
 
   // Verify caller is an admin
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user?.email) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-
-  const { data: caller } = await supabase
-    .from("engineers")
-    .select("role")
-    .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-    .single()
-
-  if (caller?.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-  }
+  const { error: authError } = await requireUser({ admin: true })
+  if (authError) return authError
 
   const admin = createAdminClient()
 

@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server"
-import { createClient } from "@/lib/supabase/server"
+import { requireUser } from "@/lib/server/require-user"
 import { createAdminClient } from "@/lib/supabase/admin"
-
-const ADMIN_EMAILS = ["psbsisify@gmail.com", "vimalverma8287@gmail.com"]
 
 export async function POST(req: Request) {
   const { userId, newPassword } = await req.json()
@@ -12,24 +10,10 @@ export async function POST(req: Request) {
   }
 
   // Verify the caller is logged in and is an admin
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user?.email) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const { error: authError } = await requireUser({ admin: true })
+  if (authError) return authError
 
   const admin = createAdminClient()
-  const isAdminEmail = ADMIN_EMAILS.includes(user.email.toLowerCase())
-
-  const { data: caller } = await admin
-    .from("engineers")
-    .select("role")
-    .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-    .single()
-
-  if (!isAdminEmail && caller?.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-  }
 
   // Look up the target engineer's identifiers
   const { data: target } = await admin

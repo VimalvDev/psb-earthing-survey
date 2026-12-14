@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireUser } from "@/lib/server/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSurveyPhotoUrl } from "@/lib/survey-photo-url";
 import JSZip from "jszip";
@@ -12,15 +12,9 @@ export async function POST(req: NextRequest) {
     if (!year) return NextResponse.json({ error: "No year provided" }, { status: 400 });
 
     // Auth check
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-    const { data: profile } = await supabase
-      .from("engineers")
-      .select("allowed_years")
-      .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-      .single();
+    const { caller, error: authError } = await requireUser();
+    if (authError) return authError;
+    const profile = caller.engineer;
 
     if (profile?.allowed_years && profile.allowed_years.length > 0) {
       if (!profile.allowed_years.includes(year)) {

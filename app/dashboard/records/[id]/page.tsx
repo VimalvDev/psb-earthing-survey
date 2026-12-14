@@ -417,11 +417,18 @@ export default function RecordDetailPage() {
       });
 
       if (!res.ok) {
-        throw new Error("Save failed");
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error ?? "Save failed. Please try again.");
       }
     } catch (err) {
       setSaving(false);
-      setSaveError("Save failed. Please try again.");
+      setSaveError(
+        err instanceof TypeError
+          ? "Network error. Please try again."
+          : err instanceof Error
+            ? err.message
+            : "Save failed. Please try again."
+      );
       return;
     }
 
@@ -1133,7 +1140,7 @@ export default function RecordDetailPage() {
                   <PhotoCapture
                     surveyId={r.survey_id}
                     photos={editData.site_photo ?? r.site_photo ?? {}}
-                    onChange={(p) => setEditData((prev) => ({ ...prev, site_photo: p }))}
+                    onChange={(update) => setEditData((prev) => ({ ...prev, site_photo: update(prev.site_photo ?? r.site_photo ?? {}) }))}
                   />
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">

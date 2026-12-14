@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { createClient } from "@/lib/supabase/server"
+import { requireUser } from "@/lib/server/require-user"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export async function POST(req: Request) {
@@ -7,22 +7,17 @@ export async function POST(req: Request) {
     const { userId } = await req.json()
     if (!userId) return NextResponse.json({ error: "Missing userId" }, { status: 400 })
 
-    const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user?.email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const { caller, error: authError } = await requireUser({ admin: true })
+    if (authError) return authError
 
-    const { data: caller } = await supabase
-      .from("engineers")
-      .select("role")
-      .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-      .single()
-
-    if (caller?.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    if (userId === caller.engineer?.id) {
+      return NextResponse.json({ error: "You can't delete your own account." }, { status: 400 })
+    }
 
     const admin = createAdminClient()
 
     // Get engineer's email before deleting the row
-    const { data: target } = await supabase
+    const { data: target } = await admin
       .from("engineers")
       .select("email")
       .eq("id", userId)
