@@ -3,8 +3,9 @@ import Image from "next/image"
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { FiSave, FiZap, FiLoader, FiCheckSquare } from "react-icons/fi";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CodeTag } from "@/features/survey/components/form-section";
 import { createClient } from "@/lib/supabase/client";
 import { motion, Variants } from "framer-motion";
 
@@ -29,24 +30,33 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 // ── Variants ─────────────────────────────────────────────────────────────
 
+// One short fade-and-rise for the form, lightly staggered
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: {
-      staggerChildren: 0.08,
-    },
+    transition: { staggerChildren: 0.05 },
   },
 };
 
 const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 15 },
+  hidden: { opacity: 0, y: 8 },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.25, ease: "easeOut" },
+    transition: { duration: 0.35, ease: EASE_OUT },
   },
 };
+
+// Display labels for the form state. "Saved" only ever means "nothing changed yet":
+// the form has no autosave, so it reads as a draft until it is submitted.
+const SAVE_STATE_LABEL = {
+  Saved: "Draft",
+  "Unsaved changes": "Unsaved changes",
+  "Saving...": "Submitting",
+} as const;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -259,62 +269,48 @@ export default function NewSurveyPage() {
 
   if (currentUser?.role === "visitor") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <p className="text-base font-semibold text-gray-700">
-          Access restricted. Visitors cannot create new surveys.
-        </p>
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-2 text-center">
+        <p className="text-base font-medium text-foreground">Visitors can’t create surveys</p>
+        <p className="text-sm text-muted-foreground">Your account has view-only access to records</p>
       </div>
     );
   }
 
   return (
-    <div className="w-full pb-20 sm:pb-24 relative">
+    <div className="relative w-full pb-36 sm:pb-24">
       {/* ── Page header ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 sm:mb-5">
-        <div className="flex items-center gap-3.5">
-          <div className="hidden sm:flex w-11 h-11 rounded-lg bg-[#027D3F]/10 border border-[#027D3F]/20 items-center justify-center shrink-0">
-             <FiCheckSquare className="text-[#027D3F] w-5 h-5" />
+      <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-medium text-foreground md:text-[28px] md:leading-9">New survey</h1>
+            {surveyId && <CodeTag>{surveyId}</CodeTag>}
           </div>
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">New Survey</h1>
-              <span className="px-2 py-0.5 bg-gray-100 border border-gray-200 text-gray-700 text-[10px] font-mono font-bold rounded uppercase tracking-widest leading-none mt-1">
-                {surveyId}
-              </span>
-            </div>
-            <p className="text-[13px] text-gray-500">
-              Earthing inspection report · PSB Pan-India
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Earthing inspection report · PSB Pan-India
+          </p>
         </div>
-        
-        {/* Status Badge */}
-        <div className="flex items-center">
-           <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors
-             ${saveState === 'Unsaved changes' 
-                ? 'bg-amber-50 border-amber-200 text-amber-700' 
-                : saveState === 'Saving...'
-                ? 'bg-blue-50 border-blue-200 text-blue-700'
-                : 'bg-gray-50 border-gray-200 text-gray-600'
-             }`}
-           >
-              {saveState === 'Unsaved changes' && <div className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />}
-              {saveState === 'Saving...' && <FiLoader className="animate-spin w-3 h-3 shrink-0" />}
-              {saveState === 'Saved' && <FiSave className="w-3 h-3 text-gray-400 shrink-0" />}
-              <span>{saveState}</span>
-           </div>
+
+        {/* Form state */}
+        <div
+          role="status"
+          className="flex h-8 w-fit items-center gap-2 rounded-md border border-border bg-card px-3 text-sm text-muted-foreground"
+        >
+          {saveState === "Unsaved changes" && <span aria-hidden className="size-2 rounded-full bg-warning" />}
+          {saveState === "Saving..." && <Loader2 className="size-4 animate-spin" strokeWidth={1.5} />}
+          {saveState === "Saved" && <span aria-hidden className="size-2 rounded-full bg-input" />}
+          {SAVE_STATE_LABEL[saveState]}
         </div>
-      </div>
+      </header>
 
       {/* ── Two-column grid ──────────────────────────────────────────────── */}
       <motion.div
         variants={containerVariants}
         initial="hidden"
         animate="visible"
-        className="grid grid-cols-1 lg:grid-cols-[1fr_1.2fr] gap-3 sm:gap-4 items-start"
+        className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_1.2fr] lg:gap-6"
       >
         {/* ═══ LEFT COLUMN ════════════════════════════════════════════════ */}
-        <div className="flex flex-col gap-3 sm:gap-4 lg:sticky lg:top-6 lg:self-start">
+        <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:gap-6 lg:self-start">
           <motion.div variants={itemVariants}>
             <BranchDetailsSection
               values={branchValues}
@@ -333,7 +329,7 @@ export default function NewSurveyPage() {
         </div>
 
         {/* ═══ RIGHT COLUMN ═══════════════════════════════════════════════ */}
-        <div className="flex flex-col gap-3 sm:gap-4">
+        <div className="flex flex-col gap-4 lg:gap-6">
           <motion.div variants={itemVariants}>
             <EarthingReadingsTable
               data={readingsData}
@@ -370,38 +366,38 @@ export default function NewSurveyPage() {
             <ManagerSignature signature={signature} onChange={setSignature} />
           </motion.div> */}
 
-          {/* Sticky Actions */}
-          <div className="fixed bottom-0 left-0 right-0 lg:left-64 bg-white border-t border-gray-200 py-3 sm:py-4 z-20">
-            <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-end gap-3">
+          {/* Sticky actions — offset matches the 256px (w-64) sidebar */}
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:left-64">
+            <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-6 lg:px-8">
               {submitError && (
-                <p className="text-sm text-[#E41E23] sm:mr-auto shrink-0 font-medium">
+                <p role="alert" className="text-sm font-medium text-destructive sm:mr-auto">
                   {submitError}
                 </p>
               )}
-              <div className="flex items-center justify-end gap-3 w-full sm:w-auto">
+              <div className="flex w-full items-center gap-3 sm:w-auto">
                 <Button
                   type="button"
                   variant="ghost"
+                  size="lg"
                   onClick={() => router.push("/dashboard/records")}
                   disabled={submitting}
-                  className="flex-1 sm:flex-none text-gray-600 hover:text-gray-900 h-10 px-5"
+                  className="flex-1 text-muted-foreground sm:flex-none"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="button"
+                  size="lg"
                   disabled={submitting}
                   onClick={() => saveData()}
-                  className="flex-1 sm:flex-none bg-[#027D3F] hover:bg-[#02612f] text-white flex items-center justify-center gap-2 text-sm font-semibold transition-colors duration-150 disabled:opacity-60 h-10 px-6"
+                  className="flex-1 sm:min-w-40 sm:flex-none"
                 >
                   {submitting ? (
                     <>
-                      <FiLoader className="animate-spin" size={16} /> Saving...
+                      <Loader2 className="size-4 animate-spin" strokeWidth={1.5} /> Submitting
                     </>
                   ) : (
-                    <>
-                      Submit Survey
-                    </>
+                    "Submit survey"
                   )}
                 </Button>
               </div>

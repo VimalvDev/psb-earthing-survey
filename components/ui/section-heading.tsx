@@ -1,12 +1,10 @@
 "use client"
 
-export function SectionHeading({ children }: { children: React.ReactNode }) {
+export function SectionHeading({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 mb-5">
-      <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-widest whitespace-nowrap">
-        {children}
-      </h2>
-      <div className="flex-1 h-px bg-gray-100" />
+    <div className="mb-5 flex items-baseline justify-between gap-3">
+      <h2 className="text-base font-medium text-foreground">{children}</h2>
+      {aside}
     </div>
   )
 }

@@ -1,10 +1,11 @@
 "use client"
 
+import { CircleCheck, TriangleAlert, Lightbulb } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { FiCheckCircle, FiAlertTriangle, FiXCircle } from "react-icons/fi"
-import { SectionHeading } from "@/components/ui/section-heading"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { FormSection, Field } from "@/features/survey/components/form-section"
 
 export type OverallStatus = "Pass" | "Fail" | ""
 
@@ -21,18 +22,19 @@ interface OverallStatusSectionProps {
 const STATUS_CONFIG = [
   {
     value: "Pass" as OverallStatus,
-    icon: FiCheckCircle,
-    activeClass: "bg-[#027D3F]/10 border-[#027D3F] text-[#027D3F]",
-    hoverClass: "hover:bg-[#027D3F]/10 hover:border-[#027D3F] hover:text-[#027D3F]",
+    label: "Pass",
+    icon: CircleCheck,
+    pressedClass: "aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary",
   },
   {
     value: "Fail" as OverallStatus,
     label: "Flagged",
-    icon: FiAlertTriangle,
-    activeClass: "bg-red-50 border-red-200 text-red-600",
-    hoverClass: "hover:bg-red-50 hover:border-red-300 hover:text-red-700",
+    icon: TriangleAlert,
+    pressedClass: "aria-pressed:border-destructive aria-pressed:bg-destructive/10 aria-pressed:text-destructive",
   },
 ]
+
+const statusLabel = (s: OverallStatus) => (s === "Fail" ? "Flagged" : s)
 
 export function OverallStatusSection({
   status,
@@ -44,68 +46,65 @@ export function OverallStatusSection({
   onNextDateChange,
 }: OverallStatusSectionProps) {
   return (
-    <section className="bg-white border border-gray-200 rounded-xl p-4 md:p-5">
-      <SectionHeading>Overall Earthing Status</SectionHeading>
-
+    <FormSection title="Overall earthing status">
       {/* Auto-suggest indicator */}
       {autoSuggestedStatus && autoSuggestedStatus !== status && (
-        <div className="mb-3 flex items-center gap-2 text-[10px] text-gray-500 bg-gray-50 border border-gray-100 rounded-lg px-2.5 py-1.5">
-          <FiAlertTriangle size={10} className="text-[#8A9C08] shrink-0" />
-          Suggested:{" "}
-          <strong className="text-gray-700">{autoSuggestedStatus === "Fail" ? "Flagged" : autoSuggestedStatus}</strong>
-          <button
+        <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+          <Lightbulb className="size-4 shrink-0" strokeWidth={1.5} />
+          <span>
+            Readings suggest <span className="font-medium text-foreground">{statusLabel(autoSuggestedStatus)}</span>
+          </span>
+          <Button
             type="button"
+            variant="link"
             onClick={() => onStatusChange(autoSuggestedStatus)}
-            className="ml-auto text-[#027D3F] font-semibold hover:underline whitespace-nowrap"
+            className="ml-auto h-auto px-0 py-0 text-sm"
           >
             Apply
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* Pass / Partial / Fail toggle */}
-      <div className="flex gap-2 mb-4">
-        {STATUS_CONFIG.map(({ value, label, icon: Icon, activeClass, hoverClass }) => {
-          const isActive = status === value
-          return (
-            <button
-              key={value}
-              type="button"
-              onClick={() => onStatusChange(value)}
-              className={`flex-1 flex items-center justify-center gap-1.5 text-[13px] h-9 rounded-lg border font-semibold transition-all duration-150 outline-none
-                ${isActive
-                  ? activeClass
-                  : `bg-white border-gray-200 text-gray-500 hover:border-gray-300 hover:text-gray-700 hover:bg-gray-50`
-                }`}
-            >
-              <Icon size={14} />
-              {label || value}
-            </button>
-          )
-        })}
-      </div>
+      {/* Pass / Flagged */}
+      <ToggleGroup
+        aria-label="Overall earthing status"
+        value={status ? [status] : []}
+        // Single choice that can't be cleared: ignore an empty selection
+        onValueChange={(next) => {
+          const picked = next[0] as OverallStatus | undefined
+          if (picked) onStatusChange(picked)
+        }}
+        variant="outline"
+        size="lg"
+        className="grid w-full grid-cols-2"
+      >
+        {STATUS_CONFIG.map(({ value, label, icon: Icon, pressedClass }) => (
+          <ToggleGroupItem key={value} value={value} className={`w-full gap-2 ${pressedClass}`}>
+            <Icon className="size-4" strokeWidth={1.5} />
+            {label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
 
-      {/* Observations */}
-      <div className="flex flex-col gap-1.5 mb-3">
-        <Label className="text-[13px] font-semibold text-gray-700">Observations / Remarks</Label>
+      <Field id="survey-remarks" label="Observations and remarks">
         <Textarea
-          placeholder="Issues, observations, or rectification notes..."
-          className="min-h-[80px] text-sm resize-none bg-gray-50 border-gray-200 focus-visible:ring-0 placeholder:text-sm"
+          id="survey-remarks"
+          placeholder="Issues found, observations or rectification notes"
+          className="resize-none"
           value={remarks}
           onChange={(e) => onRemarksChange(e.target.value)}
         />
-      </div>
+      </Field>
 
-      {/* Next Inspection Due */}
-      <div className="flex flex-col gap-1.5 max-w-[200px]">
-        <Label className="text-[13px] font-semibold text-gray-700">Next Inspection Due</Label>
+      <Field id="survey-next-inspection" label="Next inspection due" className="sm:max-w-56">
         <Input
+          id="survey-next-inspection"
           type="date"
-          className="h-9 text-sm"
+          className="font-mono tabular-nums"
           value={nextInspectionDate}
           onChange={(e) => onNextDateChange(e.target.value)}
         />
-      </div>
-    </section>
+      </Field>
+    </FormSection>
   )
 }

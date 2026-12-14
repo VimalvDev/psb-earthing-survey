@@ -3,19 +3,16 @@
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { SectionHeading } from "@/components/ui/section-heading";
+import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { TriangleAlert } from "lucide-react";
 import {
   StatusBadge,
   getStatus,
+  getPassRange,
   BadgeStatus,
 } from "@/components/ui/status-badge";
+import { FormSection, CodeTag } from "@/features/survey/components/form-section";
 
 const EARTH_PITS = [
   { epId: "EP-1", label: "Phase/Neutral (P/N)" },
@@ -53,133 +50,102 @@ export function EarthingReadingsTable({
     );
     onStatusChange(statuses);
   }
+  // Same rule as before: keep existing entries (and their model) for makes still
+  // selected, add newly selected makes with an empty model
+  function handleEquipmentChange(makes: string[]) {
+    const kept = data.equipment.filter((eq) => makes.includes(eq.make));
+    const added = makes
+      .filter((make) => !data.equipment.some((eq) => eq.make === make))
+      .map((make) => ({ make, model: "" }));
+    onChange({ ...data, equipment: [...kept, ...added] });
+  }
+
   return (
-    <section className="bg-white border border-gray-200 rounded-xl p-4 md:p-5">
-      <SectionHeading>Earthing Readings (v)</SectionHeading>
+    <FormSection
+      title="Earthing readings"
+      aside={<span className="text-sm text-muted-foreground">Volts (V)</span>}
+    >
+      <ul className="flex flex-col">
+        {EARTH_PITS.map((pit) => {
+          const value = data.readings[pit.epId] ?? "";
+          const status = getStatus(value, pit.epId);
+          const inputId = `reading-${pit.epId}`;
 
-      {/* ── Desktop table header (hidden on mobile) ── */}
-      <div className="hidden md:grid md:grid-cols-[auto_2fr_1fr_auto] gap-3 pb-2 border-b border-gray-100 mb-1">
-        <span className="text-[10px] font-semibold text-gray-400 w-8">EP</span>
-        <span className="text-[10px] font-semibold text-gray-400">
-          Point / Location
-        </span>
-        <span className="text-[10px] font-semibold text-gray-400 text-right">
-          Reading (V)
-        </span>
-        <span className="text-[10px] font-semibold text-gray-400 w-14 text-center">
-          Status
-        </span>
-      </div>
-
-      {/* ── Rows ── */}
-      {EARTH_PITS.map((pit, idx) => {
-        const value = data.readings[pit.epId] ?? "";
-        const status = getStatus(value, pit.epId);
-        const isLast = idx === EARTH_PITS.length - 1;
-
-        return (
-          <div
-            key={pit.epId}
-            className={`py-2 ${isLast ? "" : "border-b border-gray-50"}`}
-          >
-            {/* Mobile layout */}
-            <div className="md:hidden flex flex-col gap-2">
-              <div className="flex flex-col">
-                <span className="text-[10px] font-mono font-semibold text-gray-500 uppercase tracking-wider mb-0.5">
-                  {pit.epId}
-                </span>
-                <span className="text-sm font-semibold text-gray-800">
-                  {pit.label}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 items-center mt-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-gray-500 uppercase">
-                    Reading
+          return (
+            <li
+              key={pit.epId}
+              className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 border-b border-border py-4 first:pt-0 last:border-b-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_9rem_6rem]"
+            >
+              <div className="col-span-2 flex min-w-0 items-start gap-3 md:col-span-1">
+                <CodeTag className="mt-px shrink-0">{pit.epId}</CodeTag>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <label htmlFor={inputId} className="text-sm font-medium text-foreground">
+                    {pit.label}
+                  </label>
+                  <span className="text-xs text-muted-foreground">
+                    Pass range <span className="font-mono tabular-nums">{getPassRange(pit.epId)}</span>
                   </span>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    placeholder="0.0"
-                    value={value}
-                    onChange={(e) =>
-                      handleReadingChange(pit.epId, e.target.value)
-                    }
-                    className="h-9 text-sm text-right tabular-nums flex-1 bg-gray-50 border-gray-200"
-                  />
-                </div>
-                <div className="flex items-center gap-2 justify-end">
-                  <span className="text-[11px] font-semibold text-gray-500 uppercase">
-                    Status
-                  </span>
-                  <StatusBadge status={status} />
                 </div>
               </div>
-            </div>
 
-            {/* Desktop layout */}
-            <div className="hidden md:grid md:grid-cols-[auto_2fr_1fr_auto] gap-3 items-center">
-              <span className="text-xs font-mono font-semibold text-gray-500 w-8">
-                {pit.epId}
-              </span>
-              <span className="text-sm font-medium text-gray-800">
-                {pit.label}
-              </span>
-              <Input
-                type="number"
-                step="0.1"
-                min="0"
-                placeholder="0.0"
-                value={value}
-                onChange={(e) => handleReadingChange(pit.epId, e.target.value)}
-                className="h-9 text-sm text-right tabular-nums bg-gray-50 border-gray-200"
-              />
-              <StatusBadge status={status} />
-            </div>
-          </div>
-        );
-      })}
+              <div className="relative">
+                <Input
+                  id={inputId}
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  min="0"
+                  placeholder="0.0"
+                  value={value}
+                  onChange={(e) => handleReadingChange(pit.epId, e.target.value)}
+                  aria-invalid={status === "Fail" || undefined}
+                  className="h-12 pr-8 text-right font-mono text-lg tabular-nums md:h-11 md:text-lg"
+                />
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-sm text-muted-foreground"
+                >
+                  V
+                </span>
+              </div>
 
-      {/* Divider */}
-      <div className="h-px bg-gray-100 my-3" />
+              <StatusBadge status={status} className="justify-self-end" />
+            </li>
+          );
+        })}
+      </ul>
 
-      {/* ── Test Equipment ── */}
+      <Separator />
+
+      {/* Test equipment */}
       <div className="flex flex-col gap-2">
-        <Label className="text-[13px] font-semibold text-gray-700">
-          Test Equipment Used
-        </Label>
-        <div className="flex gap-2">
-          {(["WACO", "FLUKE"] as const).map((make) => {
-            const selected = data.equipment.some((eq) => eq.make === make)
-            return (
-              <button
-                key={make}
-                type="button"
-                onClick={() => {
-                  const has = data.equipment.some((eq) => eq.make === make)
-                  const updated = has
-                    ? data.equipment.filter((eq) => eq.make !== make)
-                    : [...data.equipment, { make, model: "" }]
-                  onChange({ ...data, equipment: updated })
-                }}
-                className={`flex-1 py-2 rounded-lg border text-[13px] font-semibold transition-all duration-150 outline-none
-                  ${selected
-                    ? "bg-[#027D3F]/10 border-[#027D3F] text-[#027D3F]"
-                    : "bg-white border-gray-200 text-gray-500 hover:border-gray-300 hover:text-gray-700 hover:bg-gray-50"
-                  }`}
-              >
-                {make}
-              </button>
-            )
-          })}
-        </div>
+        <Label id="equipment-label">Test equipment used</Label>
+        <ToggleGroup
+          multiple
+          aria-labelledby="equipment-label"
+          value={data.equipment.map((eq) => eq.make)}
+          onValueChange={(makes) => handleEquipmentChange(makes as string[])}
+          variant="outline"
+          size="lg"
+          className="grid w-full grid-cols-2"
+        >
+          {(["WACO", "FLUKE"] as const).map((make) => (
+            <ToggleGroupItem
+              key={make}
+              value={make}
+              className="w-full font-mono tracking-normal aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+            >
+              {make}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
         {data.equipment.length === 0 && (
-          <p className="text-xs font-medium text-amber-600 mt-0.5">
+          <p className="flex items-center gap-2 text-sm text-warning">
+            <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} />
             Select at least one instrument used for testing
           </p>
         )}
       </div>
-    </section>
+    </FormSection>
   );
 }

@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { SectionHeading } from "@/components/ui/section-heading"
+import { useEffect, useMemo, useState } from "react"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { FormSection, Field } from "@/features/survey/components/form-section"
 import { createClient } from "@/lib/supabase/client"
 
 interface SurveyorSectionProps {
@@ -34,7 +34,8 @@ export function SurveyorSection({ values, onChange }: SurveyorSectionProps) {
   // Sync dropdown with values.name on mount or when engineers load
   useEffect(() => {
     if (!values.name) {
-      setDropdownValue("")
+      // Keep "Other" open while the manual name is still empty
+      setDropdownValue((prev) => (prev === "Other" ? prev : ""))
       return
     }
     const exists = engineers.find((e) => e.name === values.name)
@@ -46,8 +47,15 @@ export function SurveyorSection({ values, onChange }: SurveyorSectionProps) {
     }
   }, [values.name, engineers])
 
-  function handleDropdownChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const val = e.target.value
+  // value → label map so the trigger shows the label (Base UI Select needs `items`)
+  const surveyorItems = useMemo(() => {
+    const items: Record<string, string> = {}
+    for (const eng of engineers) if (eng.name) items[eng.name] = eng.name
+    items.Other = "Other (manual entry)"
+    return items
+  }, [engineers])
+
+  function handleDropdownChange(val: string) {
     setDropdownValue(val)
 
     if (val === "Other") {
@@ -72,76 +80,69 @@ export function SurveyorSection({ values, onChange }: SurveyorSectionProps) {
   }
 
   return (
-    <section className="bg-white border border-gray-200 rounded-xl p-4 md:p-5">
-      <SectionHeading>Surveyor Info</SectionHeading>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-[13px] font-semibold text-gray-700">
-            Surveyor Name
-          </Label>
-          <div className="flex flex-col gap-2">
-            <select
-              value={dropdownValue}
-              onChange={handleDropdownChange}
-              className="h-9 text-sm text-gray-800 bg-white border border-gray-200 rounded-lg px-2.5 outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F]/20 transition-colors"
-            >
-              <option value="">Select Surveyor...</option>
+    <FormSection title="Surveyor">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field id="surveyor-name" label="Surveyor name" className="sm:col-span-2">
+          <Select
+            items={surveyorItems}
+            value={dropdownValue || null}
+            onValueChange={(v) => handleDropdownChange((v as string | null) ?? "")}
+          >
+            <SelectTrigger id="surveyor-name" className="w-full">
+              <SelectValue placeholder="Select surveyor" />
+            </SelectTrigger>
+            <SelectContent>
               {engineers.map((eng, idx) => (
-                <option key={eng.emp_id || idx} value={eng.name}>
+                <SelectItem key={eng.emp_id || idx} value={eng.name}>
                   {eng.name}
-                </option>
+                </SelectItem>
               ))}
-              <option value="Other">Other (Manual Entry)</option>
-            </select>
-            
-            {dropdownValue === "Other" && (
-              <Input
-                value={values.name}
-                onChange={(e) => onChange("name", e.target.value)}
-                placeholder="Type name manually..."
-                className="h-9 text-sm"
-              />
-            )}
-          </div>
-        </div>
+              <SelectItem value="Other">Other (manual entry)</SelectItem>
+            </SelectContent>
+          </Select>
+          {dropdownValue === "Other" && (
+            <Input
+              aria-label="Surveyor name (manual entry)"
+              value={values.name}
+              onChange={(e) => onChange("name", e.target.value)}
+              placeholder="Full name"
+              autoComplete="off"
+            />
+          )}
+        </Field>
 
-        <div className="flex flex-col gap-1.5 justify-end">
-          <Label className="text-[13px] font-semibold text-gray-700">
-            Employee ID
-          </Label>
+        <Field id="surveyor-emp-id" label="Employee ID">
           <Input
+            id="surveyor-emp-id"
             value={values.emp_id}
             onChange={(e) => onChange("emp_id", e.target.value)}
-            placeholder="Emp ID"
-            className="h-9 text-sm"
+            placeholder="Employee ID"
+            autoComplete="off"
+            className="font-mono tabular-nums placeholder:font-sans"
           />
-        </div>
+        </Field>
 
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-[13px] font-semibold text-gray-700">
-            Designation
-          </Label>
+        <Field id="surveyor-designation" label="Designation">
           <Input
+            id="surveyor-designation"
             value={values.designation}
             onChange={(e) => onChange("designation", e.target.value)}
             placeholder="Designation"
-            className="h-9 text-sm"
           />
-        </div>
+        </Field>
 
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-[13px] font-semibold text-gray-700">
-            Contact
-          </Label>
+        <Field id="surveyor-mobile" label="Mobile number" className="sm:col-span-2">
           <Input
+            id="surveyor-mobile"
+            type="tel"
+            inputMode="tel"
             value={values.mobile_number}
             onChange={(e) => onChange("mobile_number", e.target.value)}
-            placeholder="Contact No"
-            className="h-9 text-sm"
+            placeholder="Mobile number"
+            className="font-mono tabular-nums placeholder:font-sans"
           />
-        </div>
+        </Field>
       </div>
-    </section>
+    </FormSection>
   )
 }
