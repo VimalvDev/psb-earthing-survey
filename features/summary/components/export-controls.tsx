@@ -5,6 +5,7 @@ import { FiDownload, FiEdit3, FiLoader } from "react-icons/fi";
 import * as XLSX from "xlsx-js-style";
 
 import { saveAs } from "file-saver";
+import { downloadZip } from "client-zip";
 import { createClient } from "@/lib/supabase/client";
 import { EditScheduleModal } from "@/features/summary/components/edit-schedule-modal";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -16,79 +17,91 @@ interface ExportControlsProps {
 
 // ─── Module-level state: survives React unmount / SPA navigation ────
 interface ZipExportState {
-  phase: "idle" | "preparing" | "processing" | "finalizing" | "ready" | "error";
+  phase: "idle" | "preparing" | "processing" | "finalizing" | "error";
   processed: number;
   total: number;
-  downloadUrl?: string;
   error?: string;
   year?: string;
 }
 
-let _globalES: EventSource | null = null;
+const ZIP_CONCURRENCY = 16;
 let _globalState: ZipExportState = { phase: "idle", processed: 0, total: 0 };
 const _subs = new Set<() => void>();
 
-function _notify() {
+function _set(patch: Partial<ZipExportState>) {
+  _globalState = { ..._globalState, ...patch };
   _subs.forEach(fn => fn());
 }
 
-function _startExport(year: string) {
-  // Already running for this year?
-  if (_globalES && _globalState.year === year && (_globalState.phase === "processing" || _globalState.phase === "preparing" || _globalState.phase === "finalizing")) {
-    return;
-  }
-  // Close any existing connection
-  if (_globalES) { _globalES.close(); _globalES = null; }
-
-  _globalState = { phase: "preparing", processed: 0, total: 0, year };
-  _notify();
-
-  _globalES = new EventSource(`/api/summary/export-zip/stream?year=${encodeURIComponent(year)}`);
-
-  _globalES.onmessage = (e) => {
+// Retries network errors / 5xx / 429; returns null for broken URLs so they are skipped.
+async function fetchPhoto(url: string): Promise<Blob | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const data = JSON.parse(e.data);
-
-      _globalState = {
-        phase: data.phase ?? _globalState.phase,
-        processed: data.processed ?? _globalState.processed,
-        total: data.total ?? _globalState.total,
-        downloadUrl: data.downloadUrl ?? _globalState.downloadUrl,
-        error: data.error ?? _globalState.error,
-        year,
-      };
-      _notify();
-
-      if (data.phase === "ready") {
-        // Trigger browser-native download via invisible anchor
-        const a = document.createElement("a");
-        a.href = `/api/summary/export-zip/stream?action=download&year=${encodeURIComponent(year)}`;
-        a.download = `psb-earthing-reports-${year}.zip`;
-        a.style.display = "none";
-        document.body.appendChild(a);
-        a.click();
-        // Small delay before cleanup to ensure download starts
-        setTimeout(() => document.body.removeChild(a), 1000);
-        _globalES?.close();
-        _globalES = null;
-      }
-
-      if (data.phase === "error") {
-        _globalES?.close();
-        _globalES = null;
-      }
+      const res = await fetch(url);
+      if (res.ok) return await res.blob();
+      if (res.status < 500 && res.status !== 429) return null;
     } catch {}
-  };
+    await new Promise(r => setTimeout(r, 500 * 2 ** attempt));
+  }
+  return null;
+}
 
-  _globalES.onerror = () => {
-    // Only set error if we're not already in a terminal state
-    if (_globalState.phase !== "ready") {
-      _globalState = { ..._globalState, phase: "error", error: "Connection lost" };
-      _notify();
+// Fetches with bounded concurrency and yields files as they finish, so client-zip writes them while others download.
+async function* fetchPhotos(files: { filename: string; url: string }[], folder: string, onDone: (ok: boolean) => void) {
+  const ready: { name: string; input: Blob }[] = [];
+  let wake: (() => void) | null = null;
+  let next = 0;
+  let finished = false;
+  const worker = async () => {
+    while (next < files.length) {
+      const f = files[next++];
+      const blob = await fetchPhoto(f.url);
+      if (blob) ready.push({ name: `${folder}/${f.filename}`, input: blob });
+      onDone(!!blob);
+      wake?.();
     }
-    _globalES?.close();
-    _globalES = null;
   };
+  Promise.all(Array.from({ length: ZIP_CONCURRENCY }, worker)).then(() => { finished = true; wake?.(); });
+  while (true) {
+    if (ready.length) { yield ready.shift()!; continue; }
+    if (finished) return;
+    await new Promise<void>(r => { wake = r; });
+    wake = null;
+  }
+}
+
+async function _startExport(year: string) {
+  // Already running?
+  if (_globalState.phase === "preparing" || _globalState.phase === "processing" || _globalState.phase === "finalizing") return;
+  _globalState = { phase: "preparing", processed: 0, total: 0, year };
+  _set({});
+
+  try {
+    const res = await fetch(`/api/summary/export-zip?year=${encodeURIComponent(year)}`);
+    if (!res.ok) throw new Error(await res.text() || "Failed to load report list");
+    const { files } = (await res.json()) as { files: { filename: string; url: string }[] };
+    if (files.length === 0) throw new Error("No report images found for this year");
+
+    _set({ phase: "processing", total: files.length });
+    let processed = 0;
+    let saved = 0;
+    const folder = `psb-report-${year}`;
+    const zip = downloadZip(fetchPhotos(files, folder, ok => {
+      processed++;
+      if (ok) saved++;
+      _set({ processed });
+    }));
+    const blob = await zip.blob();
+    if (saved === 0) throw new Error("None of the report images could be downloaded");
+
+    _set({ phase: "finalizing" });
+    saveAs(blob, `${folder}.zip`);
+    _set({ phase: "idle" });
+    if (saved < files.length) alert(`${files.length - saved} of ${files.length} images could not be downloaded and were skipped.`);
+  } catch (err: any) {
+    console.error(err);
+    _set({ phase: "error", error: err?.message || "Unknown error" });
+  }
 }
 // ─── End module-level state ─────────────────────────────────────────
 
@@ -185,17 +198,6 @@ export function ExportControls({ year }: ExportControlsProps) {
 
   function handleExportImages() {
     if (!year) return alert("Please select a specific year to export.");
-    // If already ready, re-trigger download
-    if (zipState.phase === "ready" && zipState.year === year) {
-      const a = document.createElement("a");
-      a.href = `/api/summary/export-zip/stream?action=download&year=${encodeURIComponent(year)}`;
-      a.download = `psb-earthing-reports-${year}.zip`;
-      a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => document.body.removeChild(a), 1000);
-      return;
-    }
     _startExport(year);
   }
 
@@ -208,7 +210,6 @@ export function ExportControls({ year }: ExportControlsProps) {
       case "preparing": return "Preparing...";
       case "processing": return zipState.total > 0 ? `Processing ${pct}%` : "Processing...";
       case "finalizing": return "Finalizing ZIP...";
-      case "ready": return "Download Reports";
       case "error": return "Retry Download";
       default: return "Download Reports";
     }
