@@ -131,18 +131,18 @@ function formatDateSafely(val: any): string {
 
 function exportExcel(records: any[], yearString: string) {
   const headerText = `PSB REPORT FOR THE YEAR ${yearString}`
-  const headers = ["Branch Code", "Branch Address", "State", "District", "Zone", "Visit Date", "Spd", "Earthing"]
+  const headers = ["Branch Code", "Branch Address", "State", "District", "Zone", "Visit Date", "Spd", "Earthing", "Status"]
   const aoa: any[][] = [[headerText], headers]
   
   records.forEach(r => {
     aoa.push([
       r.bic ?? "", r.address ?? "", r.state ?? "", r.district ?? "", r.zone ?? "",
-      r._isSpecialNextYear ? r.visit_date : formatDateSafely(r.visit_date), r.spd ?? "", r.earthing ?? ""
+      r._isSpecialNextYear ? r.visit_date : formatDateSafely(r.visit_date), r.spd ?? "", r.earthing ?? "", r.status ?? ""
     ])
   })
   
   const worksheet = XLSX.utils.aoa_to_sheet(aoa)
-  worksheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }]
+  worksheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }]
   
   const cellA1 = worksheet[XLSX.utils.encode_cell({ r: 0, c: 0 })]
   if (cellA1) cellA1.s = { font: { bold: true, sz: 16 }, alignment: { horizontal: "center", vertical: "center" } }
@@ -173,7 +173,7 @@ function exportExcel(records: any[], yearString: string) {
     }
   });
 
-  worksheet["!cols"] = [{ wch: 15 }, { wch: 60 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 30 }, { wch: 10 }, { wch: 10 }]
+  worksheet["!cols"] = [{ wch: 15 }, { wch: 60 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 30 }, { wch: 10 }, { wch: 10 }, { wch: 10 }]
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, "Records")
   XLSX.writeFile(workbook, `psb-earthing-records-${yearString}.xlsx`)
@@ -317,21 +317,24 @@ export function ExportControls({ year }: ExportControlsProps) {
              isCompleted = true;
           } else if (nextSurvey) {
              finalDate = `NEW DATA - ${formatDateSafely(nextSurvey.visit_date)}`;
-             spd = "yes";
-             earthing = "yes";
+             spd = "";
+             earthing = "";
              isSpecialNextYear = true;
              isCompleted = false; // Special rows go into group 2
           } else {
              finalDate = "";
-             spd = "no";
-             earthing = "no";
+             spd = "";
+             earthing = "";
              isCompleted = false; // Unsurveyed goes into group 3
           }
         }
 
+        // Status / Visit Date reflect only surveys shown on Records for the selected FY
+        const inRecords = currentYearSurveysByBranchId.has(b.id)
         return {
           bic: b.bic, address: b.address, state: b.state, district: b.district, zone: b.zone,
-          branch_name: b.branch_name, visit_date: finalDate, spd, earthing,
+          branch_name: b.branch_name, visit_date: inRecords ? finalDate : "", spd, earthing,
+          status: inRecords ? "yes" : "no",
           _category: b.branch_category,
           _isCompleted: isCompleted,
           _isSpecialNextYear: isSpecialNextYear,
