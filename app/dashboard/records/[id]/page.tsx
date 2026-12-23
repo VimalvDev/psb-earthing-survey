@@ -24,6 +24,7 @@ import {
 import { Flag } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
+import { visitDateToIso, VISIT_DATE_ERROR } from "@/lib/visit-date";
 import { SURVEY_TYPES } from "@/features/survey/survey-types";
 import { BranchDetailsSection } from "@/features/survey/components/branch-details-section";
 import { SurveyorSection } from "@/features/survey/components/surveyor-section";
@@ -330,21 +331,13 @@ export default function RecordDetailPage() {
 
   async function saveChanges() {
     if (!record) return;
+    const visitDate = visitDateToIso(editData.visit_date, new Date(record.created_at));
+    if (!visitDate) {
+      setSaveError(VISIT_DATE_ERROR);
+      return;
+    }
     setSaving(true);
     setSaveError("");
-
-    let finalVisitDate = editData.visit_date;
-    if (finalVisitDate) {
-      finalVisitDate = finalVisitDate.trim();
-      if (/^\d{2}-\d{2}-\d{4}$/.test(finalVisitDate)) {
-        const [dd, mm, yyyy] = finalVisitDate.split("-");
-        finalVisitDate = `${yyyy}-${mm}-${dd}`;
-      } else if (/^\d{4}$/.test(finalVisitDate)) {
-        finalVisitDate = `${finalVisitDate}-01-01`;
-      }
-    }
-
-
 
     const surveyUpdate = {
       bic: editData.bic,
@@ -356,7 +349,7 @@ export default function RecordDetailPage() {
       manager_name: editData.manager_name,
       phone_no: editData.phone_no,
       phone_no_alt: editData.phone_no_alt,
-      visit_date: finalVisitDate,
+      visit_date: visitDate,
       survey_type: editData.survey_type,
       surveyor_emp_id: editData.surveyor_emp_id,
       surveyor_name: editData.surveyor_name,

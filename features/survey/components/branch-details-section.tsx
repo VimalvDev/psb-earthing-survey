@@ -16,6 +16,7 @@ import { LockedInput } from "@/components/ui/locked-input";
 import { FormSection, Field, CodeTag } from "@/features/survey/components/form-section";
 import { SURVEY_TYPES } from "@/features/survey/survey-types";
 import { createClient } from "@/lib/supabase/client";
+import { formatVisitDateInput } from "@/lib/visit-date";
 
 interface BranchData {
   bic: string;
@@ -227,9 +228,14 @@ export function BranchDetailsSection({ onChange, values, currentSurveyId }: Bran
               inputMode="numeric"
               placeholder="DD-MM-YYYY"
               value={values.visit_date ?? ""}
-              onChange={(e) => onChange("visit_date", e.target.value)}
+              onChange={(e) => onChange("visit_date", formatVisitDateInput(e.target.value, values.visit_date ?? ""))}
+              maxLength={10}
+              aria-describedby="survey-visit-date-hint"
               className="font-mono tabular-nums"
             />
+            <p id="survey-visit-date-hint" className="text-xs text-muted-foreground">
+              If left blank, the upload date is used
+            </p>
           </Field>
           <Field id="survey-type" label="Survey type">
             <Select

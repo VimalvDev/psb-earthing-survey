@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeTag } from "@/features/survey/components/form-section";
 import { createClient } from "@/lib/supabase/client";
+import { visitDateToIso, VISIT_DATE_ERROR } from "@/lib/visit-date";
 import { motion, Variants } from "framer-motion";
 
 import { BranchDetailsSection } from "@/features/survey/components/branch-details-section";
@@ -123,7 +124,6 @@ export default function NewSurveyPage() {
   // Branch details — flat key-value record
   const [branchValues, setBranchValues] = useState<Record<string, string>>({
     survey_type: "annual-audit",
-    visit_date: "01-01-2026",
   });
 
   function handleBranchChange(field: string, value: string) {
@@ -185,19 +185,15 @@ export default function NewSurveyPage() {
       return;
     }
 
+    const visitDate = visitDateToIso(branchValues.visit_date, new Date());
+    if (!visitDate) {
+      setSubmitError(VISIT_DATE_ERROR);
+      return;
+    }
+
     setSubmitting(true);
     setSaveState("Saving...");
     setSubmitError("");
-
-    let finalVisitDate = branchValues.visit_date?.trim();
-    if (finalVisitDate) {
-      if (/^\d{2}-\d{2}-\d{4}$/.test(finalVisitDate)) {
-        const [dd, mm, yyyy] = finalVisitDate.split("-");
-        finalVisitDate = `${yyyy}-${mm}-${dd}`;
-      } else if (/^\d{4}$/.test(finalVisitDate)) {
-        finalVisitDate = `${finalVisitDate}-01-01`;
-      }
-    }
 
     const payload = {
       survey_id: surveyId,
@@ -206,7 +202,7 @@ export default function NewSurveyPage() {
       surveyor_emp_id: surveyorInfo.emp_id,
       surveyor_designation: surveyorInfo.designation,
       surveyor_mobile: surveyorInfo.mobile_number,
-      visit_date: finalVisitDate || null,
+      visit_date: visitDate,
       readings: readingsData.readings,
       equipment: readingsData.equipment,
       checklist,
