@@ -14,9 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { LockedInput } from "@/components/ui/locked-input";
 import { FormSection, Field, CodeTag } from "@/features/survey/components/form-section";
+import { SURVEY_TYPES } from "@/features/survey/survey-types";
 import { createClient } from "@/lib/supabase/client";
-
-type BranchCategory = "existing_amc" | "new_installation";
 
 interface BranchData {
   bic: string;
@@ -25,35 +24,20 @@ interface BranchData {
   district: string;
   state: string;
   address: string;
-  manager_name: string;
-  phone_no: string;
-  branch_category: BranchCategory | null;
 }
-
-// Same four options and values as before; labels shown in the trigger via `items`
-const SURVEY_TYPES: Record<string, string> = {
-  routine: "Routine inspection",
-  "post-rectification": "Post-rectification",
-  complaint: "Complaint based",
-  "annual-audit": "Annual audit",
-};
-
-const CATEGORY_LABELS: Record<BranchCategory, string> = {
-  existing_amc: "Existing / AMC",
-  new_installation: "New Data",
-};
 
 interface BranchDetailsSectionProps {
   onChange: (field: string, value: string) => void;
   values: Record<string, string>;
+  /** Row id of the report being edited, so it isn't reported as its own duplicate */
+  currentSurveyId?: string;
 }
 
-export function BranchDetailsSection({ onChange, values }: BranchDetailsSectionProps) {
+export function BranchDetailsSection({ onChange, values, currentSurveyId }: BranchDetailsSectionProps) {
   const [existingSurveys, setExistingSurveys] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
-  const [showSecondPhone, setShowSecondPhone] = useState(false);
-  const [branchCategory, setBranchCategory] = useState<BranchCategory | null>(null);
+  const [showSecondPhone, setShowSecondPhone] = useState(!!values.phone_no_alt);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
   const latestLookupRef = useRef(0);
 
@@ -77,7 +61,7 @@ export function BranchDetailsSection({ onChange, values }: BranchDetailsSectionP
     // Fetch branch info — only the fields this component needs
     const { data, error } = await supabase
       .from("branches")
-      .select("bic, branch_name, zone, district, state, address, manager_name, phone_no, branch_category")
+      .select("bic, branch_name, zone, district, state, address")
       .ilike("bic", pattern)
       .single();
 
@@ -90,18 +74,13 @@ export function BranchDetailsSection({ onChange, values }: BranchDetailsSectionP
 
     if (lookupId !== latestLookupRef.current) return;
 
-    if (surveysData && surveysData.length > 0) {
-      setExistingSurveys(surveysData);
-    } else {
-      setExistingSurveys([]);
-    }
+    setExistingSurveys((surveysData ?? []).filter((s) => s.id !== currentSurveyId));
 
     setLoading(false);
 
     if (error || !data) {
       setNotFound(true);
-      setBranchCategory(null);
-      ["branch_name", "zone", "district", "state", "address", "manager_name", "phone_no"].forEach(
+      ["branch_name", "zone", "district", "state", "address"].forEach(
         (f) => onChange(f, "")
       );
       return;
@@ -113,9 +92,6 @@ export function BranchDetailsSection({ onChange, values }: BranchDetailsSectionP
     onChange("district", branch.district);
     onChange("state", branch.state);
     onChange("address", branch.address);
-    onChange("manager_name", branch.manager_name);
-    onChange("phone_no", branch.phone_no);
-    setBranchCategory(branch.branch_category ?? null);
     setNotFound(false);
   }
 
@@ -180,18 +156,6 @@ export function BranchDetailsSection({ onChange, values }: BranchDetailsSectionP
           />
         </div>
 
-        {/* Report category — read-only, derived from branch master */}
-        {branchCategory && (
-          <Field id="survey-category" label="Report category" aside={<CodeTag>From branch master</CodeTag>}>
-            <div
-              id="survey-category"
-              className="flex h-11 items-center rounded-md border border-border bg-muted px-3 text-base text-foreground md:h-10 md:text-sm"
-            >
-              {CATEGORY_LABELS[branchCategory]}
-            </div>
-          </Field>
-        )}
-
         {/* State / district / zone */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <LockedInput id="survey-state" label="State" placeholder="Filled from branch code" value={values.state} onChange={(v) => onChange("state", v)} />
@@ -242,7 +206,10 @@ export function BranchDetailsSection({ onChange, values }: BranchDetailsSectionP
             <Button
               type="button"
               variant="link"
-              onClick={() => setShowSecondPhone((v) => !v)}
+              onClick={() => {
+                if (showSecondPhone) onChange("phone_no_alt", "");
+                setShowSecondPhone(!showSecondPhone);
+              }}
               className="h-auto w-fit gap-2 px-0 py-1 text-sm"
             >
               {showSecondPhone ? <Minus className="size-4" strokeWidth={1.5} /> : <Plus className="size-4" strokeWidth={1.5} />}

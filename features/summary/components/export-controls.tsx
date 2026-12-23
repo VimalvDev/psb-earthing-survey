@@ -9,7 +9,7 @@ import { downloadZip } from "client-zip";
 import { createClient } from "@/lib/supabase/client";
 import { EditScheduleModal } from "@/features/summary/components/edit-schedule-modal";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { nextFinancialYear } from "@/lib/financial-year";
+import { SURVEY_TYPES } from "@/features/survey/survey-types";
 
 interface ExportControlsProps {
   year: string;
@@ -131,18 +131,18 @@ function formatDateSafely(val: any): string {
 
 function exportExcel(records: any[], yearString: string) {
   const headerText = `PSB REPORT FOR THE YEAR ${yearString}`
-  const headers = ["Branch Code", "Branch Address", "State", "District", "Zone", "Visit Date", "Spd", "Earthing", "Status"]
+  const headers = ["Branch Code", "Branch Address", "State", "District", "Zone", "Visit Date", "Spd", "Earthing", "Status", "Survey Type"]
   const aoa: any[][] = [[headerText], headers]
   
   records.forEach(r => {
     aoa.push([
       r.bic ?? "", r.address ?? "", r.state ?? "", r.district ?? "", r.zone ?? "",
-      r._isSpecialNextYear ? r.visit_date : formatDateSafely(r.visit_date), r.spd ?? "", r.earthing ?? "", r.status ?? ""
+      formatDateSafely(r.visit_date), r.spd ?? "", r.earthing ?? "", r.status ?? "", SURVEY_TYPES[r.survey_type] ?? r.survey_type ?? ""
     ])
   })
   
   const worksheet = XLSX.utils.aoa_to_sheet(aoa)
-  worksheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }]
+  worksheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }]
   
   const cellA1 = worksheet[XLSX.utils.encode_cell({ r: 0, c: 0 })]
   if (cellA1) cellA1.s = { font: { bold: true, sz: 16 }, alignment: { horizontal: "center", vertical: "center" } }
@@ -159,21 +159,7 @@ function exportExcel(records: any[], yearString: string) {
     }
   }
 
-  // Apply row highlights for all new installation branches
-  records.forEach((r, i) => {
-    if (r._category === "new_installation") {
-      const rowIndex = i + 2; // +2 because header is row 0 and 1
-      for (let C = 0; C < headers.length; ++C) {
-        const address = XLSX.utils.encode_cell({ r: rowIndex, c: C });
-        if (!worksheet[address]) {
-          worksheet[address] = { t: "s", v: "" };
-        }
-        worksheet[address].s = { fill: { fgColor: { rgb: "D9F99D" } } };
-      }
-    }
-  });
-
-  worksheet["!cols"] = [{ wch: 15 }, { wch: 60 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 30 }, { wch: 10 }, { wch: 10 }, { wch: 10 }]
+  worksheet["!cols"] = [{ wch: 15 }, { wch: 60 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 30 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 20 }]
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, "Records")
   XLSX.writeFile(workbook, `psb-earthing-records-${yearString}.xlsx`)
@@ -222,23 +208,20 @@ export function ExportControls({ year }: ExportControlsProps) {
       let branchesData: any[] = []
       let fromB = 0
       while (true) {
-        const { data, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, branch_name, branch_category").order("bic", { ascending: true }).range(fromB, fromB + 999)
+        const { data, error } = await supabase.from("branches").select("id, bic, address, state, district, zone").order("bic", { ascending: true }).range(fromB, fromB + 999)
         if (error) throw error
         branchesData = branchesData.concat(data || [])
         if (!data || data.length < 1000) break
         fromB += 1000
       }
 
-      // New-installation rows also show surveys already done in the following FY
-      const nextYear = nextFinancialYear(year)
-      const years = nextYear ? [year, nextYear] : [year]
-
       let surveysData: any[] = []
       let fromS = 0
       while (true) {
         const { data, error } = await supabase.from("surveys")
-          .select("id, branch_id, bic, visit_date, district, financial_year")
-          .in("financial_year", years)
+          .select("id, branch_id, visit_date, survey_type")
+          .eq("financial_year", year)
+          .eq("report_type", "amc")
           .order("id", { ascending: true })
           .range(fromS, fromS + 999)
         if (error) throw error
@@ -247,121 +230,21 @@ export function ExportControls({ year }: ExportControlsProps) {
         fromS += 1000
       }
 
-      const fallbackDatesMap = new Map<string, any>();
-      try {
-        const scheduleUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/schedules/schedule.xlsx?t=${Date.now()}`;
-        const res = await fetch(scheduleUrl);
-        if (res.ok) {
-          const arrayBuffer = await res.arrayBuffer();
-          const workbook = XLSX.read(arrayBuffer, { type: "array" });
-          const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-          const json = XLSX.utils.sheet_to_json(worksheet, { raw: false }) as any[];
-          for (const row of json) {
-            const bic = row["Branch Code"];
-            if (bic) {
-              fallbackDatesMap.set(String(bic).trim().toUpperCase(), {
-                date: row["Date"] || "",
-                spd: row["Spd"] || "",
-                earthing: row["Earthing"] || ""
-              });
-            }
-          }
-        }
-      } catch (err) {
-        console.warn("Could not fetch fallback dates excel", err);
-      }
+      // One AMC report per branch and year (enforced by a unique index)
+      const surveyByBranchId = new Map(surveysData.map(s => [s.branch_id, s]))
 
-      const currentYearSurveysByBranchId = new Map<string, any>()
-      const nextYearSurveysByBranchId = new Map<string, any>()
-      
-      for (const s of surveysData) {
-        if (!s.branch_id) continue;
-        if (s.financial_year === year) {
-          if (!currentYearSurveysByBranchId.has(s.branch_id) || new Date(s.visit_date) > new Date(currentYearSurveysByBranchId.get(s.branch_id).visit_date)) {
-            currentYearSurveysByBranchId.set(s.branch_id, s)
-          }
-        } else if (nextYear && s.financial_year === nextYear) {
-          if (!nextYearSurveysByBranchId.has(s.branch_id) || new Date(s.visit_date) > new Date(nextYearSurveysByBranchId.get(s.branch_id).visit_date)) {
-            nextYearSurveysByBranchId.set(s.branch_id, s)
-          }
-        }
-      }
-
-      const exportRows = (branchesData || []).map(b => {
-        const nbic = String(b.bic || "").trim().toUpperCase()
-        
-        let finalDate = "";
-        let spd = "";
-        let earthing = "";
-        let isSpecialNextYear = false;
-        let isCompleted = false;
-
-        if (b.branch_category === "existing_amc") {
-          const survey = currentYearSurveysByBranchId.get(b.id);
-          spd = "yes";
-          earthing = "yes";
-          if (survey) {
-             finalDate = survey.visit_date;
-          } else if (fallbackDatesMap.has(nbic)) {
-             finalDate = fallbackDatesMap.get(nbic).date || "";
-          }
-          isCompleted = !!finalDate;
-        } else if (b.branch_category === "new_installation") {
-          const currentSurvey = currentYearSurveysByBranchId.get(b.id);
-          const nextSurvey = nextYearSurveysByBranchId.get(b.id);
-          
-          if (currentSurvey) {
-             finalDate = currentSurvey.visit_date;
-             spd = "yes";
-             earthing = "yes";
-             isCompleted = true;
-          } else if (nextSurvey) {
-             finalDate = `NEW DATA - ${formatDateSafely(nextSurvey.visit_date)}`;
-             spd = "";
-             earthing = "";
-             isSpecialNextYear = true;
-             isCompleted = false; // Special rows go into group 2
-          } else {
-             finalDate = "";
-             spd = "";
-             earthing = "";
-             isCompleted = false; // Unsurveyed goes into group 3
-          }
-        }
-
-        // Status / Visit Date reflect only surveys shown on Records for the selected FY
-        const inRecords = currentYearSurveysByBranchId.has(b.id)
+      const exportRows = branchesData.map(b => {
+        const survey = surveyByBranchId.get(b.id)
         return {
           bic: b.bic, address: b.address, state: b.state, district: b.district, zone: b.zone,
-          branch_name: b.branch_name, visit_date: inRecords ? finalDate : "", spd, earthing,
-          status: inRecords ? "yes" : "no",
-          _category: b.branch_category,
-          _isCompleted: isCompleted,
-          _isSpecialNextYear: isSpecialNextYear,
-          _isPendingNewInstallation: b.branch_category === "new_installation" && !isCompleted
+          visit_date: survey?.visit_date, spd: "yes", earthing: "yes",
+          status: survey ? "yes" : "no",
+          survey_type: survey?.survey_type,
         }
       })
 
-      exportRows.sort((a, b) => {
-        if (a._category === "existing_amc" && b._category !== "existing_amc") return -1;
-        if (a._category !== "existing_amc" && b._category === "existing_amc") return 1;
-
-        if (a._category === "existing_amc") {
-           if (a._isCompleted && !b._isCompleted) return -1;
-           if (!a._isCompleted && b._isCompleted) return 1;
-        } else {
-           const getGroup = (r: any) => {
-              if (r._isCompleted && !r._isSpecialNextYear) return 1;
-              if (r._isSpecialNextYear) return 2;
-              return 3;
-           }
-           const groupA = getGroup(a);
-           const groupB = getGroup(b);
-           if (groupA !== groupB) return groupA - groupB;
-        }
-
-        return String(a.bic || "").localeCompare(String(b.bic || ""));
-      })
+      // Surveyed branches first, then by branch code
+      exportRows.sort((a, b) => b.status.localeCompare(a.status) || String(a.bic || "").localeCompare(String(b.bic || "")))
 
       exportExcel(exportRows, year)
     } catch (err) {

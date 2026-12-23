@@ -27,11 +27,3 @@ export function deriveFinancialYear(visitDate: string): string | null {
 
   return `${fyStart}-${fyEnd.toString().padStart(2, "0")}`
 }
-
-/** "2025-26" => "2026-27"; returns null for anything that isn't a FY string. */
-export function nextFinancialYear(fy: string): string | null {
-  const match = /^(\d{4})-\d{2}$/.exec(fy)
-  if (!match) return null
-  const start = parseInt(match[1], 10) + 1
-  return `${start}-${((start + 1) % 100).toString().padStart(2, "0")}`
-}

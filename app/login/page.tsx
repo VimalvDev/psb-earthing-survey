@@ -167,7 +167,7 @@ export default function LoginPage() {
           </p>
           <div className="flex gap-6 mt-2 opacity-0 animate-[fadeInUp_0.6s_ease-out_0.4s_both]">
             {[
-              { label: "Branches", value: "1,610" },
+              { label: "Branches", value: "1,812" },
               { label: "States", value: "22+" },
               { label: "Engineers", value: "5+" },
             ].map((s) => (

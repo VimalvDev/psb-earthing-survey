@@ -21,7 +21,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
   const [selectedDistrict, setSelectedDistrict] = useState("");
   const [deletedBics, setDeletedBics] = useState<string[]>([]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newBranch, setNewBranch] = useState({ bic: "", branch_name: "", address: "", state: "", district: "", zone: "", branch_category: "new_installation" });
+  const [newBranch, setNewBranch] = useState({ bic: "", branch_name: "", address: "", state: "", district: "", zone: "" });
   const [uploadingRow, setUploadingRow] = useState<number | null>(null);
   const [draggedRow, setDraggedRow] = useState<number | null>(null);
   const supabase = createClient();
@@ -33,7 +33,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
         let branchesData: any[] = [];
         let fromB = 0;
         while (true) {
-          const { data: bData, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, branch_name, manager_name, phone_no, branch_category").order("bic", { ascending: true }).range(fromB, fromB + 999);
+          const { data: bData, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, branch_name").order("bic", { ascending: true }).range(fromB, fromB + 999);
           if (error) {
             console.error("Failed to fetch branches:", error);
             throw new Error("Failed to load branches from database.");
@@ -59,6 +59,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
             .from("surveys")
             .select("bic, visit_date, surveyor_emp_id, surveyor_name, site_photo")
             .eq("financial_year", year)
+            .eq("report_type", "amc")
             .order("id", { ascending: true })
             .range(fromS, fromS + 999);
           if (error) {
@@ -106,34 +107,10 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
           const existing = fallbackDatesMap.get(bic) || {};
           const survey = completedSurveysByBic.get(bic);
           
-          const cat = b.branch_category || "existing_amc";
-          
-          let date = "";
-          let spd = "";
-          let earthing = "";
-          
-          if (cat === "new_installation") {
-            if (survey) {
-               date = survey.visit_date;
-               spd = "yes";
-               earthing = "yes";
-            } else {
-               date = "";
-               spd = "no";
-               earthing = "no";
-            }
-          } else {
-            const isEmpty = EMPTY_BRANCHES.has(bic);
-            if (survey) {
-               date = survey.visit_date;
-               spd = "yes";
-               earthing = "yes";
-            } else {
-               date = isEmpty ? "" : (existing["Date"] || "");
-               spd = isEmpty ? "" : (existing["Spd"] || "yes");
-               earthing = isEmpty ? "" : (existing["Earthing"] || "yes");
-            }
-          }
+          const isEmpty = EMPTY_BRANCHES.has(bic);
+          const date = survey ? survey.visit_date : isEmpty ? "" : (existing["Date"] || "");
+          const spd = survey ? "yes" : isEmpty ? "" : (existing["Spd"] || "yes");
+          const earthing = survey ? "yes" : isEmpty ? "" : (existing["Earthing"] || "yes");
 
           return {
             id: b.id,
@@ -143,8 +120,6 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
             state: b.state,
             district: b.district,
             zone: b.zone,
-            manager_name: b.manager_name,
-            phone_no: b.phone_no,
             date,
             spd,
             earthing,
@@ -152,7 +127,6 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
             original_surveyor_emp_id: survey ? survey.surveyor_emp_id : (existing["surveyor_emp_id"] || ""),
             surveyor_name: survey ? survey.surveyor_name : "",
             hasSurvey: !!survey,
-            branch_category: cat,
             isModified: false
           };
         });
@@ -185,7 +159,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
       return alert("Branch Code already exists in the table.");
     }
     setData([{ ...newBranch, date: "", spd: "no", earthing: "no", hasSurvey: false, isNew: true, isModified: true, surveyor_emp_id: "" }, ...data]);
-    setNewBranch({ bic: "", branch_name: "", address: "", state: "", district: "", zone: "", branch_category: "new_installation" });
+    setNewBranch({ bic: "", branch_name: "", address: "", state: "", district: "", zone: "" });
     setIsAddModalOpen(false);
   };
 
@@ -250,8 +224,6 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
             state: row.state,
             district: row.district,
             zone: row.zone,
-            manager_name: row.manager_name || "",
-            phone_no: row.phone_no || "",
             surveyor_name: surveyor?.name || "",
             surveyor_emp_id: surveyor?.emp_id || "",
             surveyor_email: surveyor?.email || "",
@@ -316,8 +288,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
             state: r.state || "",
             district: r.district || "",
             zone: r.zone || "",
-            branch_name: r.branch_name || "",
-            branch_category: r.branch_category || "existing_amc"
+            branch_name: r.branch_name || ""
           });
         }
 
@@ -447,7 +418,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
         <div className="flex-1 overflow-auto bg-gray-50 p-6">
           {isLoading ? (
             <div className="flex h-full items-center justify-center text-gray-400">
-              <FiLoader size={24} className="animate-spin mr-2" /> Loading all 1610 branches...
+              <FiLoader size={24} className="animate-spin mr-2" /> Loading branches...
             </div>
           ) : (
             <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
@@ -459,7 +430,6 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
                       <th className="px-4 py-3 whitespace-nowrap">State</th>
                       <th className="px-4 py-3 whitespace-nowrap">District</th>
                       <th className="px-4 py-3 whitespace-nowrap min-w-[200px]">Surveyor Name</th>
-                      <th className="px-4 py-3 whitespace-nowrap">Category</th>
                       <th className="px-4 py-3 whitespace-nowrap">Visit Date</th>
                       <th className="px-4 py-3 whitespace-nowrap">SPD Status</th>
                       <th className="px-4 py-3 whitespace-nowrap">Earthing Status</th>
@@ -522,16 +492,6 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
                             {row.hasSurvey && row.surveyor_emp_id && !engineers.find(e => String(e.emp_id) === String(row.surveyor_emp_id)) && (
                               <option value={row.surveyor_emp_id}>{row.surveyor_name || row.surveyor_emp_id}</option>
                             )}
-                          </select>
-                        </td>
-                        <td className="px-4 py-2">
-                          <select
-                            value={row.branch_category || "existing_amc"}
-                            onChange={(e) => handleChange(i, "branch_category", e.target.value)}
-                            className="w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800"
-                          >
-                            <option value="existing_amc">Existing / AMC</option>
-                            <option value="new_installation">New Data</option>
                           </select>
                         </td>
                         <td className="px-4 py-2">

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useTransition, useMemo, useRef } from "react"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
-import { Filters, StatusFilter, BranchCategory, DEFAULT_FILTERS } from "@/features/records/types"
+import { Filters, StatusFilter, DEFAULT_FILTERS } from "@/features/records/types"
 
 export function useRecordsFilters() {
   const router = useRouter()
@@ -16,7 +16,7 @@ export function useRecordsFilters() {
     district: searchParams.get("district") || DEFAULT_FILTERS.district,
     zone: searchParams.get("zone") || DEFAULT_FILTERS.zone,
     year: searchParams.get("year") || DEFAULT_FILTERS.year,
-    category: (searchParams.get("category") as BranchCategory) || DEFAULT_FILTERS.category,
+    category: searchParams.get("category") === "installation" ? "installation" : DEFAULT_FILTERS.category,
     dateFrom: searchParams.get("dateFrom") || DEFAULT_FILTERS.dateFrom,
     dateTo: searchParams.get("dateTo") || DEFAULT_FILTERS.dateTo,
     createdFrom: searchParams.get("createdFrom") || DEFAULT_FILTERS.createdFrom,
@@ -54,7 +54,7 @@ export function useRecordsFilters() {
           value === "" ||
           (key === "page" && (value === 1 || value === "1")) ||
           (key === "sortBy" && value === "newest") ||
-          (key === "category" && value === "existing_amc")
+          (key === "category" && value === DEFAULT_FILTERS.category)
         if (isDefault) {
           params.delete(key)
         } else {

@@ -15,7 +15,7 @@ import {
   FiX,
 } from "react-icons/fi"
 import {
-  CATEGORY_LABELS,
+  REPORT_TYPE_LABELS,
   Filters,
   SurveyRecord,
   formatDateTimeShort,
@@ -171,7 +171,7 @@ export function RangeSelectorPanel({
           {/* Category Scope */}
           <div className="flex flex-col gap-1">
             <label className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-              Branch Category Scope
+              Report Section
             </label>
             <select
               value={includeAllCategories ? "all" : "current"}
@@ -179,9 +179,9 @@ export function RangeSelectorPanel({
               className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[13px] font-semibold text-gray-800 outline-none transition focus:border-[#027D3F] focus:bg-white focus:ring-1 focus:ring-[#027D3F]"
             >
               <option value="current">
-                Current tab ({CATEGORY_LABELS[filters.category]})
+                Current tab ({REPORT_TYPE_LABELS[filters.category]})
               </option>
-              <option value="all">All categories (Existing/AMC + New Data)</option>
+              <option value="all">All reports (AMC + Installation)</option>
             </select>
           </div>
 

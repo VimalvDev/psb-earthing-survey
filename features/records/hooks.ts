@@ -2,19 +2,19 @@
 
 import { useQuery, keepPreviousData } from "@tanstack/react-query"
 import { createClient } from "@/lib/supabase/client"
-import { Filters, SortBy, SurveyRecord, ITEMS_PER_PAGE } from "@/features/records/types"
+import { Filters, SortBy, SurveyRecord, ReportType, ITEMS_PER_PAGE } from "@/features/records/types"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
 import { applyAllowedYears, escapeOrSearch } from "@/features/records/query"
 import { getStateAliases } from "@/features/summary/states"
 
 export function buildQuery(supabase: ReturnType<typeof createClient>, filters: Filters, sortBy: SortBy) {
   let q = supabase.from("surveys").select(
-    "id, survey_id, bic, branch_name, state, district, zone, visit_date, surveyor_emp_id, surveyor_email, overall_status, readings, site_photo, created_at, branches!inner(branch_category)",
+    "id, survey_id, bic, branch_name, state, district, zone, visit_date, surveyor_emp_id, surveyor_email, overall_status, readings, site_photo, created_at",
     { count: "exact" }
   )
 
   if (filters.category) {
-    q = q.eq("branches.branch_category", filters.category)
+    q = q.eq("report_type", filters.category)
   }
 
   const search = filters.search.trim()
@@ -75,9 +75,9 @@ export function useSurveyStats(filters: Filters) {
     queryFn: async ({ signal }) => {
       // Helper to build the base query with all filters applied
       const buildBase = () => {
-        let q = supabase.from("surveys").select("id, branches!inner(branch_category)", { count: "exact", head: true })
+        let q = supabase.from("surveys").select("id", { count: "exact", head: true })
         if (filters.category) {
-          q = q.eq("branches.branch_category", filters.category)
+          q = q.eq("report_type", filters.category)
         }
         q = applyAllowedYears(q, user?.allowed_years)
         const search = filters.search.trim()
@@ -116,7 +116,7 @@ export function useSurveyStats(filters: Filters) {
   })
 }
 
-export function useFilterOptions(category?: string) {
+export function useFilterOptions(category: ReportType) {
   const supabase = createClient()
   const { data: user } = useCurrentUser()
 
@@ -127,9 +127,9 @@ export function useFilterOptions(category?: string) {
       let from = 0
       
       while (true) {
-        let q = supabase.from("surveys").select("state, zone, financial_year, branches!inner(branch_category)")
+        let q = supabase.from("surveys").select("state, zone, financial_year")
         
-        q = q.eq("branches.branch_category", category || "existing_amc")
+        q = q.eq("report_type", category)
         
         q = applyAllowedYears(q, user?.allowed_years)
         

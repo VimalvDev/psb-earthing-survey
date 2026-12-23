@@ -2,9 +2,9 @@
 
 import { useStateWiseCounts } from "@/features/summary/hooks"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
-import { BranchCategory } from "@/features/records/types"
+import { ReportType } from "@/features/records/types"
 
-export function StateWiseSummary({ year, category }: { year?: string; category?: BranchCategory }) {
+export function StateWiseSummary({ year, category }: { year?: string; category: ReportType }) {
   const { data: user } = useCurrentUser()
   const { data, isLoading } = useStateWiseCounts(year, category, user?.allowed_years)
 

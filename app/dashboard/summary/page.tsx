@@ -15,7 +15,7 @@ import {
 import { Flag } from "lucide-react";
 import { RecordCard } from "@/features/records/components/record-card";
 import { useSurveyRecords, useSurveyStats, useFilterOptions } from "@/features/records/hooks";
-import { DEFAULT_FILTERS, BranchCategory, CATEGORY_LABELS } from "@/features/records/types";
+import { DEFAULT_FILTERS, ReportType, REPORT_TYPE_LABELS } from "@/features/records/types";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { ExportControls } from "@/features/summary/components/export-controls";
 
@@ -41,7 +41,7 @@ function SummarySkeleton() {
 export default function SummaryPage() {
   const { data: user } = useCurrentUser();
   const [selectedYear, setSelectedYear] = useState<string>("auto");
-  const [activeCategory, setActiveCategory] = useState<BranchCategory>("existing_amc");
+  const [activeCategory, setActiveCategory] = useState<ReportType>("amc");
   const { data: filterOptions } = useFilterOptions(activeCategory);
 
   // allowed_years: empty/null = all years; ["NONE"] = no access (sentinel, never a real year)
@@ -121,9 +121,9 @@ export default function SummaryPage() {
           </div>
         </div>
 
-        {/* Category Tabs */}
+        {/* Report type tabs */}
         <div className="flex items-center gap-1 border-b border-gray-200">
-          {(["existing_amc", "new_installation"] as BranchCategory[]).map((cat) => (
+          {(Object.keys(REPORT_TYPE_LABELS) as ReportType[]).map((cat) => (
             <button
               key={cat}
               type="button"
@@ -134,7 +134,7 @@ export default function SummaryPage() {
                   : "text-gray-400 hover:text-gray-600"
               }`}
             >
-              {CATEGORY_LABELS[cat]}
+              {REPORT_TYPE_LABELS[cat]}
               {activeCategory === cat && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#027D3F] rounded-full" />
               )}
@@ -142,14 +142,15 @@ export default function SummaryPage() {
           ))}
         </div>
 
-        {effectiveYear && (
+        {/* Export and coverage measure the AMC branch list, so they only apply to AMC reports */}
+        {activeCategory === "amc" && effectiveYear && (
           <div className="flex justify-end">
             <ExportControls year={effectiveYear} />
           </div>
         )}
 
-        {canSeeSummaryHeader && (
-          <CoverageMetrics year={effectiveYear} category={activeCategory} />
+        {activeCategory === "amc" && canSeeSummaryHeader && (
+          <CoverageMetrics year={effectiveYear} />
         )}
       </div>
 

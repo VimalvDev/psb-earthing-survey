@@ -2,7 +2,8 @@
 
 export type SurveyStatus = "Pass" | "Flagged"
 export type StatusFilter = "All" | SurveyStatus
-export type BranchCategory = "existing_amc" | "new_installation"
+/** surveys.report_type: the section a report belongs to */
+export type ReportType = "amc" | "installation"
 export type SortBy = "newest" | "oldest" | "branch"
 
 export interface SurveyRecord {
@@ -25,7 +26,6 @@ export interface SurveyRecord {
   checklist: Record<string, boolean> | null
   site_photo: Record<string, string> | null
   financial_year: string | null
-  branch_category: BranchCategory | null
   created_at: string
 }
 
@@ -36,7 +36,7 @@ export interface Filters {
   district: string
   zone: string
   year: string
-  category: BranchCategory
+  category: ReportType
   dateFrom: string
   dateTo: string
   createdFrom: string
@@ -58,7 +58,7 @@ export const DEFAULT_FILTERS: Filters = {
   district: "",
   zone: "",
   year: "",
-  category: "existing_amc",
+  category: "amc",
   dateFrom: "",
   dateTo: "",
   createdFrom: "",
@@ -71,9 +71,9 @@ export const DEFAULT_FILTERS: Filters = {
   sortBy: "newest",
 }
 
-export const CATEGORY_LABELS: Record<BranchCategory, string> = {
-  existing_amc: "Existing / AMC",
-  new_installation: "New Data",
+export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
+  amc: "AMC Reports",
+  installation: "Installation Report",
 }
 
 export const ITEMS_PER_PAGE = 10

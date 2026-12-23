@@ -29,7 +29,7 @@ export function applyRecordFilters(
   options?: { includeAllCategories?: boolean; skipStatus?: boolean }
 ) {
   if (!options?.includeAllCategories) {
-    q = q.eq("branches.branch_category", filters.category)
+    q = q.eq("report_type", filters.category)
   }
 
   q = applyAllowedYears(q, allowed_years)
@@ -102,14 +102,13 @@ async function fetchReadingMatches(
   allowed_years?: string[],
   options?: { includeAllCategories?: boolean; skipStatus?: boolean }
 ): Promise<{ id: string; overall_status: string | null }[]> {
-  const join = options?.includeAllCategories ? "branches(branch_category)" : "branches!inner(branch_category)"
   const matches: { id: string; overall_status: string | null }[] = []
   for (let from = 0; ; from += CHUNK_SIZE) {
-    let q = supabase.from("surveys").select(`id, overall_status, readings, ${join}`)
+    let q = supabase.from("surveys").select("id, overall_status, readings")
     q = applyRecordSort(applyRecordFilters(q, filters, allowed_years, options), sortBy)
     const { data, error } = await q.range(from, from + CHUNK_SIZE - 1)
     if (error) throw error
-    for (const row of (data ?? []) as unknown as { id: string; overall_status: string | null; readings: Record<string, string> | null }[]) {
+    for (const row of (data ?? []) as { id: string; overall_status: string | null; readings: Record<string, string> | null }[]) {
       if (matchesReadingFilters(row.readings, filters)) matches.push({ id: row.id, overall_status: row.overall_status })
     }
     if (!data || data.length < CHUNK_SIZE) return matches
@@ -122,7 +121,7 @@ async function fetchRowsByIds(supabase: SupabaseClient, selectCols: string, ids:
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase.from("surveys").select(selectCols).in("id", ids.slice(i, i + 200))
     if (error) throw error
-    for (const r of mapSurveyRows(data as unknown[])) byId.set(r.id, r)
+    for (const r of (data ?? []) as unknown as SurveyRecord[]) byId.set(r.id, r)
   }
   return ids.map((id) => byId.get(id)).filter((r): r is SurveyRecord => !!r)
 }
@@ -147,16 +146,6 @@ export function applyRecordSort(q: any, sortBy: SortBy) {
   return q
 }
 
-function mapSurveyRows(data: any[] | null): SurveyRecord[] {
-  return (data ?? []).map((row: any) => {
-    const { branches, ...rest } = row
-    return {
-      ...rest,
-      branch_category: branches?.branch_category ?? null,
-    } as SurveyRecord
-  })
-}
-
 export async function fetchRecordsPage(
   supabase: SupabaseClient,
   filters: Filters,
@@ -165,7 +154,7 @@ export async function fetchRecordsPage(
   allowed_years?: string[]
 ) {
   const selectCols =
-    "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, readings, remarks, next_inspection_date, equipment, site_photo, created_at, branches!inner(branch_category)"
+    "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, readings, remarks, next_inspection_date, equipment, site_photo, created_at"
   const from = (page - 1) * ITEMS_PER_PAGE
 
   if (hasReadingFilters(filters)) {
@@ -182,7 +171,7 @@ export async function fetchRecordsPage(
   const { data, error, count } = await q.range(from, from + ITEMS_PER_PAGE - 1)
   if (error) throw error
 
-  return { records: mapSurveyRows(data), total: count ?? 0 }
+  return { records: (data ?? []) as unknown as SurveyRecord[], total: count ?? 0 }
 }
 
 export async function fetchRecordsStats(
@@ -202,7 +191,7 @@ export async function fetchRecordsStats(
     applyRecordFilters(
       supabase
         .from("surveys")
-        .select("id, branches!inner(branch_category)", {
+        .select("id", {
           count: "exact",
           head: true,
         })
@@ -214,7 +203,7 @@ export async function fetchRecordsStats(
     applyRecordFilters(
       supabase
         .from("surveys")
-        .select("id, branches!inner(branch_category)", {
+        .select("id", {
           count: "exact",
           head: true,
         })
@@ -268,9 +257,8 @@ export async function fetchRecordsRange(
   const effectiveSort: SortBy =
     mode === "latest" || mode === "created_at" ? "newest" : filters.sortBy
 
-  const selectCols = includeAllCategories
-    ? "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, site_photo, created_at, branches(branch_category)"
-    : "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, site_photo, created_at, branches!inner(branch_category)"
+  const selectCols =
+    "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, site_photo, created_at"
 
   let startIndex = 0
   let endIndex = MAX_RANGE_FETCH - 1
@@ -314,7 +302,7 @@ export async function fetchRecordsRange(
       totalMatching = count
     }
 
-    const mapped = mapSurveyRows(data)
+    const mapped = (data ?? []) as unknown as SurveyRecord[]
     collected.push(...mapped)
 
     const expected = chunkEnd - cursor + 1

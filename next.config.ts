@@ -3,6 +3,9 @@ import type { NextConfig } from "next"
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.1.9"],
   turbopack: {},
+  async redirects() {
+    return [{ source: "/home", destination: "/", permanent: false }]
+  },
   async headers() {
     return [
       {

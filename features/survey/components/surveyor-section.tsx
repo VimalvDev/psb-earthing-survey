@@ -63,11 +63,13 @@ export function SurveyorSection({ values, onChange }: SurveyorSectionProps) {
       onChange("emp_id", "")
       onChange("designation", "")
       onChange("mobile_number", "")
+      onChange("email", "")
     } else if (val === "") {
       onChange("name", "")
       onChange("emp_id", "")
       onChange("designation", "")
       onChange("mobile_number", "")
+      onChange("email", "")
     } else {
       const eng = engineers.find((eng) => eng.name === val)
       if (eng) {
@@ -75,6 +77,7 @@ export function SurveyorSection({ values, onChange }: SurveyorSectionProps) {
         onChange("emp_id", eng.emp_id || "")
         onChange("designation", eng.designation || "")
         onChange("mobile_number", eng.mobile_number || "")
+        onChange("email", eng.gmail || eng.email || "")
       }
     }
   }

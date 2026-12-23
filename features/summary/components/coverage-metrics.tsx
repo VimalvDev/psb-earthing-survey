@@ -1,13 +1,12 @@
 "use client";
 
 import { useCoverageStats } from "@/features/summary/hooks";
-import { BranchCategory } from "@/features/records/types";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { FiInfo } from "react-icons/fi";
 
-export function CoverageMetrics({ year, category }: { year?: string; category: BranchCategory }) {
+export function CoverageMetrics({ year }: { year?: string }) {
   const { data: user } = useCurrentUser();
-  const { data, isLoading, isError } = useCoverageStats(year, category, user?.allowed_years);
+  const { data, isLoading, isError } = useCoverageStats(year, user?.allowed_years);
 
   if (!year) {
     return (

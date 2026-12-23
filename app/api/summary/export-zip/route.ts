@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
       .from("surveys")
       .select("bic, site_photo")
       .eq("financial_year", year)
+      .eq("report_type", "amc")
       .order("bic", { ascending: true })
       .range(from, from + 999);
     if (error) return new Response("Failed to fetch surveys: " + error.message, { status: 500 });

@@ -17,10 +17,10 @@ Object.entries(STATE_ALIASES).forEach(([alias, target]) => {
   }
 })
 
-import { BranchCategory } from "@/features/records/types"
+import { ReportType } from "@/features/records/types"
 import { applyAllowedYears } from "@/features/records/query"
 
-export function useStateWiseCounts(year?: string, category?: BranchCategory, allowed_years?: string[]) {
+export function useStateWiseCounts(year: string | undefined, category: ReportType, allowed_years?: string[]) {
   const supabase = createClient()
 
   return useQuery({
@@ -30,9 +30,9 @@ export function useStateWiseCounts(year?: string, category?: BranchCategory, all
       let from = 0
       
       while (true) {
-        let q = supabase.from("surveys").select("state, branch_name, bic, branches!inner(branch_category)")
+        let q = supabase.from("surveys").select("state, branch_name, bic")
         
-        q = q.eq("branches.branch_category", category || "existing_amc")
+        q = q.eq("report_type", category)
         
         q = applyAllowedYears(q, allowed_years)
         
@@ -84,27 +84,27 @@ export function useStateWiseCounts(year?: string, category?: BranchCategory, all
   })
 }
 
-export function useCoverageStats(year?: string, category?: BranchCategory, allowed_years?: string[]) {
+/** AMC reports against the full branch list. */
+export function useCoverageStats(year?: string, allowed_years?: string[]) {
   const supabase = createClient()
 
   return useQuery({
-    queryKey: ["survey-coverage", category, year, allowed_years],
+    queryKey: ["survey-coverage", year, allowed_years],
     enabled: !!year,
     queryFn: async ({ signal }) => {
       // 1. Branch Universe query
       const { count: universe, error: err1 } = await supabase
         .from("branches")
         .select("*", { count: "exact", head: true })
-        .eq("branch_category", category || "existing_amc")
         .abortSignal(signal)
       if (err1) throw err1
 
       // 2. Submitted Reports query
       let q = supabase
         .from("surveys")
-        .select("id, branches!inner(branch_category)", { count: "exact", head: true })
+        .select("id", { count: "exact", head: true })
         .eq("financial_year", year)
-        .eq("branches.branch_category", category || "existing_amc")
+        .eq("report_type", "amc")
       
       q = applyAllowedYears(q, allowed_years)
       

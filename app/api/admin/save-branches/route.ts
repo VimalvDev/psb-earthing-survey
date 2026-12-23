@@ -17,14 +17,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Validation
-    for (const b of branches) {
-      if (!b.bic) continue;
-      if (b.branch_category !== "existing_amc" && b.branch_category !== "new_installation") {
-        return NextResponse.json({ error: `Invalid branch category for ${b.bic}` }, { status: 400 });
-      }
-    }
-
     const supabaseAdmin = createAdminClient();
 
     // Upsert branches
@@ -56,7 +48,8 @@ export async function POST(request: Request) {
             surveyor_email: update.surveyor_email
           })
           .eq("bic", update.bic)
-          .eq("financial_year", financialYear);
+          .eq("financial_year", financialYear)
+          .eq("report_type", "amc");
           
         if (surveyErr) console.warn("Failed to update survey for", update.bic, surveyErr);
       }

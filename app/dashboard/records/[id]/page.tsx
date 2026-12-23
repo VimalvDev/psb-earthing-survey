@@ -24,6 +24,11 @@ import {
 import { Flag } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
+import { SURVEY_TYPES } from "@/features/survey/survey-types";
+import { BranchDetailsSection } from "@/features/survey/components/branch-details-section";
+import { SurveyorSection } from "@/features/survey/components/surveyor-section";
+import { EarthingReadingsTable } from "@/features/survey/components/earthing-readings-table";
+import { OverallStatusSection } from "@/features/survey/components/overall-status-section";
 import { PhotoCapture } from "@/features/survey/components/photo-capture";
 import { useCurrentUser, LoggedInUser } from "@/lib/hooks/use-current-user";
 
@@ -49,8 +54,9 @@ interface SurveyDetail {
   surveyor_email: string | null;
   surveyor_name?: string;
   surveyor_mobile?: string;
+  surveyor_designation: string | null;
   readings: Record<string, string> | null;
-  equipment: string[] | null;
+  equipment: { make: string; model: string }[] | null;
   checklist: Record<string, boolean> | null;
   overall_status: string | null;
   remarks: string | null;
@@ -86,13 +92,6 @@ const OVERALL_CONFIG: Record<
     icon: <FiXCircle className="w-4 h-4" />,
     bar: "bg-[#E41E23]",
   },
-};
-
-const SURVEY_TYPE_LABELS: Record<string, string> = {
-  routine: "Routine Inspection",
-  "post-rectification": "Post-Rectification",
-  complaint: "Complaint Based",
-  "annual-audit": "Annual Audit",
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -217,36 +216,15 @@ function StaggerSection({
   );
 }
 
-function Field({
-  label,
-  value,
-  editing,
-  onChange,
-  type = "text",
-}: {
-  label: string;
-  value: string;
-  editing?: boolean;
-  onChange?: (v: string) => void;
-  type?: string;
-}) {
+function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-[11px] text-gray-400 uppercase tracking-wide">
         {label}
       </span>
-      {editing && onChange ? (
-        <input
-          type={type}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="text-sm font-medium text-gray-800 border border-gray-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F]/20 transition-colors bg-[#FAF6EE]"
-        />
-      ) : (
-        <span className="text-sm font-medium text-gray-800">
-          {value || "—"}
-        </span>
-      )}
+      <span className="text-sm font-medium text-gray-800">
+        {value || "—"}
+      </span>
     </div>
   );
 }
@@ -267,15 +245,6 @@ export default function RecordDetailPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(null);
-  const [engineers, setEngineers] = useState<any[]>([]);
-
-  useEffect(() => {
-    async function loadEngineers() {
-      const { data } = await supabase.from("engineers").select("*");
-      if (data) setEngineers(data);
-    }
-    loadEngineers();
-  }, []);
 
   // ── Fetch user ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -332,7 +301,11 @@ export default function RecordDetailPage() {
   // ── Edit handlers ───────────────────────────────────────────────────────
   function startEditing() {
     if (!record) return;
-    setEditData({ ...record });
+    setEditData({
+      ...record,
+      // The form shows DD-MM-YYYY; saveChanges converts it back
+      visit_date: record.visit_date?.split("-").reverse().join("-") ?? null,
+    });
     setEditing(true);
     setSaveError("");
   }
@@ -343,18 +316,8 @@ export default function RecordDetailPage() {
     setSaveError("");
   }
 
-  function setField(field: keyof SurveyDetail, value: string) {
+  function setField(field: string, value: string) {
     setEditData((prev) => ({ ...prev, [field]: value }));
-  }
-
-  function setReading(epKey: string, value: string) {
-    setEditData((prev) => ({
-      ...prev,
-      readings: {
-        ...(prev.readings ?? record?.readings ?? {}),
-        [epKey]: value,
-      },
-    }));
   }
 
   function toggleChecklist(label: string) {
@@ -399,12 +362,14 @@ export default function RecordDetailPage() {
       surveyor_name: editData.surveyor_name,
       surveyor_mobile: editData.surveyor_mobile,
       surveyor_email: editData.surveyor_email,
+      surveyor_designation: editData.surveyor_designation,
       readings: editData.readings,
+      equipment: editData.equipment,
       checklist: editData.checklist,
       overall_status: editData.overall_status,
       site_photo: editData.site_photo,
       remarks: editData.remarks,
-      next_inspection_date: editData.next_inspection_date,
+      next_inspection_date: editData.next_inspection_date || null,
     };
 
     try {
@@ -741,7 +706,7 @@ export default function RecordDetailPage() {
                       {r.survey_id}
                     </span>
                     <span className="text-[10px] sm:text-xs text-white/90 font-medium bg-black/20 px-2 py-1 rounded uppercase tracking-wider">
-                      {SURVEY_TYPE_LABELS[r.survey_type as keyof typeof SURVEY_TYPE_LABELS] ?? r.survey_type ?? "SURVEY"}
+                      {SURVEY_TYPES[r.survey_type ?? ""] ?? r.survey_type ?? "SURVEY"}
                     </span>
                   </div>
                 </div>
@@ -750,6 +715,53 @@ export default function RecordDetailPage() {
             </div>
             </StaggerSection>
 
+            {editing ? (
+              // Same sections as the new-survey form, so every field stays editable here too
+              <div className="my-3 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                <BranchDetailsSection
+                  values={editData as Record<string, string>}
+                  onChange={setField}
+                  currentSurveyId={record.id}
+                />
+                <div className="flex flex-col gap-4">
+                  <SurveyorSection
+                    values={{
+                      name: r.surveyor_name ?? "",
+                      emp_id: r.surveyor_emp_id ?? "",
+                      designation: r.surveyor_designation ?? "",
+                      mobile_number: r.surveyor_mobile ?? "",
+                    }}
+                    onChange={(field, value) =>
+                      setField(field === "mobile_number" ? "surveyor_mobile" : `surveyor_${field}`, value)
+                    }
+                  />
+                  <OverallStatusSection
+                    status={overallStatus}
+                    remarks={r.remarks ?? ""}
+                    nextInspectionDate={r.next_inspection_date ?? ""}
+                    autoSuggestedStatus={
+                      Object.entries(r.readings ?? {}).some(([ep, v]) => getReadingStatus(v, ep).label === "Fail")
+                        ? "Fail"
+                        : "Pass"
+                    }
+                    onStatusChange={(s) => setField("overall_status", s)}
+                    onRemarksChange={(v) => setField("remarks", v)}
+                    onNextDateChange={(v) => setField("next_inspection_date", v)}
+                  />
+                </div>
+                <EarthingReadingsTable
+                  data={{ readings: r.readings ?? {}, equipment: r.equipment ?? [] }}
+                  onChange={(d) => setEditData((prev) => ({ ...prev, ...d }))}
+                  onStatusChange={() => {}}
+                />
+                <PhotoCapture
+                  surveyId={r.survey_id}
+                  photos={r.site_photo ?? {}}
+                  onChange={(update) => setEditData((prev) => ({ ...prev, site_photo: update(prev.site_photo ?? {}) }))}
+                />
+              </div>
+            ) : (
+            <>
             {/* 1. Branch Details Card */}
             <StaggerSection index={2}>
             <section className="bg-white rounded-[14px] border border-gray-100 p-6 sm:p-8 print:border-0 print:p-0 print:rounded-none">
@@ -761,40 +773,31 @@ export default function RecordDetailPage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-6">
                 <Field
                   label="Branch Code"
-                  value={editData.bic ?? r.bic ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("bic", v)}
+                  value={r.bic ?? ""}
                 />
                 <Field
                   label="Branch Name"
-                  value={editData.branch_name ?? r.branch_name ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("branch_name", v)}
+                  value={r.branch_name ?? ""}
                 />
                 <Field
                   label="Zone"
-                  value={editData.zone ?? r.zone ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("zone", v)}
+                  value={r.zone ?? ""}
                 />
                 <Field
                   label="State"
-                  value={editData.state ?? r.state ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("state", v)}
+                  value={r.state ?? ""}
                 />
                 <Field
                   label="District"
-                  value={editData.district ?? r.district ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("district", v)}
+                  value={r.district ?? ""}
                 />
                 <Field
                   label="Visit Date"
-                  value={editing ? (editData.visit_date ?? r.visit_date ?? "") : formatDate(r.visit_date)}
-                  editing={editing}
-                  onChange={(v) => setField("visit_date", v)}
-                  type="text"
+                  value={formatDate(r.visit_date)}
+                />
+                <Field
+                  label="Survey Type"
+                  value={SURVEY_TYPES[r.survey_type ?? ""] ?? r.survey_type ?? ""}
                 />
               </div>
 
@@ -803,9 +806,7 @@ export default function RecordDetailPage() {
               <div className="w-full">
                 <Field
                   label="Address"
-                  value={editData.address ?? r.address ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("address", v)}
+                  value={r.address ?? ""}
                 />
               </div>
             </section>
@@ -823,78 +824,27 @@ export default function RecordDetailPage() {
                   <span className="text-[11px] text-gray-400 uppercase tracking-wide">
                     Surveyor Name
                   </span>
-                  {editing ? (
-                    <div className="flex flex-col gap-2">
-                      <select
-                        value={engineers.some((e) => e.name === (editData.surveyor_name ?? r.surveyor_name)) ? (editData.surveyor_name ?? r.surveyor_name) : (editData.surveyor_name ?? r.surveyor_name ? "Other" : "")}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "Other") {
-                            // User types it in the input that appears below
-                          } else if (val === "") {
-                            setField("surveyor_name", "");
-                            setField("surveyor_emp_id", "");
-                            setField("surveyor_mobile", "");
-                            setField("surveyor_email", "");
-                          } else {
-                            const eng = engineers.find(eng => eng.name === val);
-                            if (eng) {
-                              setField("surveyor_name", eng.name);
-                              setField("surveyor_emp_id", eng.emp_id);
-                              setField("surveyor_mobile", eng.mobile_number);
-                              setField("surveyor_email", eng.gmail || eng.email || "");
-                            }
-                          }
-                        }}
-                        className="text-sm font-medium text-gray-800 border border-gray-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F]/20 transition-colors bg-[#FAF6EE]"
-                      >
-                        <option value="">Select Surveyor...</option>
-                        {engineers.map((eng, idx) => (
-                          <option key={eng.emp_id || idx} value={eng.name}>{eng.name}</option>
-                        ))}
-                        <option value="Other">Other (Manual Entry)</option>
-                      </select>
-                      {(!engineers.some((e) => e.name === (editData.surveyor_name ?? r.surveyor_name)) && (editData.surveyor_name ?? r.surveyor_name)) && (
-                        <input
-                          type="text"
-                          value={editData.surveyor_name ?? r.surveyor_name ?? ""}
-                          onChange={(e) => setField("surveyor_name", e.target.value)}
-                          className="text-sm font-medium text-gray-800 border border-gray-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F]/20 transition-colors bg-[#FAF6EE]"
-                          placeholder="Type name manually..."
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-sm font-medium text-gray-800">
-                      {r.surveyor_name || r.surveyor_emp_id || "—"}
-                    </span>
-                  )}
+                  <span className="text-sm font-medium text-gray-800">
+                    {r.surveyor_name || r.surveyor_emp_id || "—"}
+                  </span>
                 </div>
                 <Field
                   label="Surveyor Mobile"
-                  value={editData.surveyor_mobile ?? r.surveyor_mobile ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("surveyor_mobile", v)}
+                  value={r.surveyor_mobile ?? ""}
                 />
                 <Field
                   label="Branch Manager"
-                  value={editData.manager_name ?? r.manager_name ?? ""}
-                  editing={editing}
-                  onChange={(v) => setField("manager_name", v)}
+                  value={r.manager_name ?? ""}
                 />
                 <div className="flex flex-col gap-4">
                   <Field
                     label="Manager Mobile"
-                    value={editData.phone_no ?? r.phone_no ?? ""}
-                    editing={editing}
-                    onChange={(v) => setField("phone_no", v)}
+                    value={r.phone_no ?? ""}
                   />
-                  {(r.phone_no_alt || editing) && (
+                  {r.phone_no_alt && (
                     <Field
                       label="Alternate Mobile"
-                      value={editData.phone_no_alt ?? r.phone_no_alt ?? ""}
-                      editing={editing}
-                      onChange={(v) => setField("phone_no_alt", v)}
+                      value={r.phone_no_alt ?? ""}
                     />
                   )}
                 </div>
@@ -939,21 +889,9 @@ export default function RecordDetailPage() {
                             {EP_LABELS[ep] ?? ep}
                           </td>
                           <td className="py-3 px-4 text-right">
-                            {editing ? (
-                              <input
-                                type="number"
-                                step="0.1"
-                                value={value}
-                                onChange={(e) =>
-                                  setReading(ep, e.target.value)
-                                }
-                                className="w-24 text-right text-sm font-mono border border-gray-200 rounded-md px-2 py-1 outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F]/20"
-                              />
-                            ) : (
-                              <span className="font-mono text-[13px] text-gray-900 font-medium">
-                                {value} V
-                              </span>
-                            )}
+                            <span className="font-mono text-[13px] text-gray-900 font-medium">
+                              {value} V
+                            </span>
                           </td>
                           <td className="py-3 px-4 text-right">
                             <span
@@ -993,6 +931,9 @@ export default function RecordDetailPage() {
             </section>
             </StaggerSection>
 
+            </>
+            )}
+
             {/* 4. Visual Inspection Checklist Card (Conditional) */}
             {Object.keys(r.checklist ?? {}).length > 0 && (
               <StaggerSection index={5}>
@@ -1027,6 +968,8 @@ export default function RecordDetailPage() {
               </StaggerSection>
             )}
 
+            {!editing && (
+            <>
             {/* 5. Overall Status & Observations Card */}
             <StaggerSection index={6}>
             <section className="bg-white rounded-[14px] border border-gray-100 p-6 sm:p-8 print:border-0 print:p-0 print:rounded-none">
@@ -1041,40 +984,14 @@ export default function RecordDetailPage() {
                     <span className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">
                       Current Status
                     </span>
-                    {editing ? (
-                      <div className="flex gap-2">
-                        {(["Pass", "Fail"] as OverallStatus[]).map((s) => {
-                          const cfg = OVERALL_CONFIG[s];
-                          const active = editData.overall_status === s;
-                          return (
-                            <button
-                              key={s}
-                              type="button"
-                              onClick={() =>
-                                setEditData((prev) => ({
-                                  ...prev,
-                                  overall_status: s,
-                                }))
-                              }
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all uppercase tracking-wide
-                              ${active ? `${cfg.badge} border-current` : "border-gray-200 text-gray-400 hover:border-gray-300"}`}
-                            >
-                              {cfg.icon}
-                              {s}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="flex items-start">
-                        <span
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wide ${overallCfg.badge}`}
-                        >
-                          {overallCfg.icon}
-                          {overallStatus}
-                        </span>
-                      </div>
-                    )}
+                    <div className="flex items-start">
+                      <span
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wide ${overallCfg.badge}`}
+                      >
+                        {overallCfg.icon}
+                        {overallStatus}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Next Inspection */}
@@ -1082,23 +999,9 @@ export default function RecordDetailPage() {
                     <span className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">
                       Next Inspection
                     </span>
-                    {editing ? (
-                      <input
-                        type="date"
-                        value={editData.next_inspection_date ?? r.next_inspection_date ?? ""}
-                        onChange={(e) =>
-                          setEditData((prev) => ({
-                            ...prev,
-                            next_inspection_date: e.target.value,
-                          }))
-                        }
-                        className="w-full max-w-[200px] text-sm font-semibold text-gray-800 border border-gray-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-[#027D3F]"
-                      />
-                    ) : (
-                      <span className="text-sm font-semibold text-gray-900">
-                        {r.next_inspection_date ? formatDate(r.next_inspection_date) : "—"}
-                      </span>
-                    )}
+                    <span className="text-sm font-semibold text-gray-900">
+                      {r.next_inspection_date ? formatDate(r.next_inspection_date) : "—"}
+                    </span>
                   </div>
                 </div>
 
@@ -1107,76 +1010,57 @@ export default function RecordDetailPage() {
                   <p className="text-[10px] text-gray-500 mb-2 uppercase tracking-widest font-bold">
                     Observations / Remarks
                   </p>
-                  {editing ? (
-                    <textarea
-                      rows={3}
-                      value={editData.remarks ?? r.remarks ?? ""}
-                      onChange={(e) =>
-                        setEditData((prev) => ({
-                          ...prev,
-                          remarks: e.target.value,
-                        }))
-                      }
-                      className="w-full text-sm text-gray-800 bg-white border border-gray-200 rounded-lg px-3 py-2 outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F]/20 resize-none"
-                    />
-                  ) : (
-                    <p className="text-[13px] text-gray-800 leading-relaxed font-medium">
-                      {r.remarks || "No remarks recorded."}
-                    </p>
-                  )}
+                  <p className="text-[13px] text-gray-800 leading-relaxed font-medium">
+                    {r.remarks || "No remarks recorded."}
+                  </p>
                 </div>
             </section>
             </StaggerSection>
 
             {/* 5. Photos Card */}
-            {(hasPhotos || editing) && (
+            {hasPhotos && (
               <StaggerSection index={7}>
               <section className="bg-white rounded-[14px] border border-gray-100 p-6 sm:p-8 print:border-0 print:p-0 print:rounded-none">
                 <h2 className="text-base font-bold text-gray-900 mb-6 flex items-center gap-2 uppercase tracking-wide">
                   <span className="w-1 h-4 bg-[#027D3F] rounded-full inline-block"></span>
                   Photos
                 </h2>
-                {editing ? (
-                  <PhotoCapture
-                    surveyId={r.survey_id}
-                    photos={editData.site_photo ?? r.site_photo ?? {}}
-                    onChange={(update) => setEditData((prev) => ({ ...prev, site_photo: update(prev.site_photo ?? r.site_photo ?? {}) }))}
-                  />
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
-                    {(["form", "site", "other"] as const).map((key) => {
-                      const url = r.site_photo?.[key];
-                      const label =
-                        key === "form"
-                          ? "Form Photo"
-                          : key === "site"
-                            ? "Site Photo"
-                            : "Additional";
-                      if (!url) return null;
-                      return (
-                        <div key={key} className="flex flex-col gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewImage(url)}
-                            className="aspect-[4/3] rounded-[10px] overflow-hidden border border-gray-100 cursor-zoom-in group relative"
-                          >
-                            <img
-                              src={url}
-                              alt={label}
-                              className="w-full h-full object-cover transition-transform duration-300"
-                            />
-                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors" />
-                          </button>
-                          <p className="text-[11px] font-bold uppercase tracking-widest text-gray-400 text-center">
-                            {label}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
+                  {(["form", "site", "other"] as const).map((key) => {
+                    const url = r.site_photo?.[key];
+                    const label =
+                      key === "form"
+                        ? "Form Photo"
+                        : key === "site"
+                          ? "Site Photo"
+                          : "Additional";
+                    if (!url) return null;
+                    return (
+                      <div key={key} className="flex flex-col gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewImage(url)}
+                          className="aspect-[4/3] rounded-[10px] overflow-hidden border border-gray-100 cursor-zoom-in group relative"
+                        >
+                          <img
+                            src={url}
+                            alt={label}
+                            className="w-full h-full object-cover transition-transform duration-300"
+                          />
+                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors" />
+                        </button>
+                        <p className="text-[11px] font-bold uppercase tracking-widest text-gray-400 text-center">
+                          {label}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
               </StaggerSection>
+            )}
+
+            </>
             )}
 
             {/* 6. Signature Card (if has signature) */}

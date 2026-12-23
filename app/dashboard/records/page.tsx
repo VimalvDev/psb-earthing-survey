@@ -33,9 +33,9 @@ import {
 } from "@/features/records/query"
 import {
   SurveyRecord,
-  BranchCategory,
+  ReportType,
   ITEMS_PER_PAGE,
-  CATEGORY_LABELS,
+  REPORT_TYPE_LABELS,
   getActiveFilterCount,
 } from "@/features/records/types"
 
@@ -71,18 +71,16 @@ async function fetchSurveyDetail(surveyId: string) {
 }
 
 async function fetchFilterOptions(
-  allowed_years?: string[],
-  category?: BranchCategory
+  allowed_years: string[] | undefined,
+  category: ReportType
 ) {
   // Page through all rows: a single select is capped at 1000 rows by Supabase
   const data: { state: string | null; district: string | null; zone: string | null; financial_year: string | null }[] = []
   for (let from = 0; ; from += 1000) {
     let q = supabase
       .from("surveys")
-      .select(
-        "state, district, zone, financial_year, branches!inner(branch_category)"
-      )
-    q = q.eq("branches.branch_category", category || "existing_amc")
+      .select("state, district, zone, financial_year")
+    q = q.eq("report_type", category)
     q = applyAllowedYears(q, allowed_years)
     const { data: chunk, error } = await q.order("id").range(from, from + 999)
     if (error) throw error
@@ -493,9 +491,9 @@ export default function RecordsPage() {
         </div>
       </div>
 
-      {/* Category Tabs */}
+      {/* Report type tabs */}
       <div className="flex items-center gap-1 border-b border-gray-200">
-        {(["existing_amc", "new_installation"] as BranchCategory[]).map(
+        {(Object.keys(REPORT_TYPE_LABELS) as ReportType[]).map(
           (cat) => (
             <button
               key={cat}
@@ -513,7 +511,7 @@ export default function RecordsPage() {
                   : "text-gray-400 hover:text-gray-600"
               }`}
             >
-              {CATEGORY_LABELS[cat]}
+              {REPORT_TYPE_LABELS[cat]}
               {filters.category === cat && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#027D3F] rounded-full" />
               )}
