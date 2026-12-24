@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import type { User } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { perfLog } from "@/lib/perf-log" // PERF-TEMP
 
 // Legacy super-admins that are treated as admin even if their engineers row says otherwise.
 // This is the only place this list may live.
@@ -33,8 +34,10 @@ export type Caller = {
 export async function requireUser(
   opts: { admin?: boolean } = {}
 ): Promise<{ caller: Caller; error?: undefined } | { caller?: undefined; error: NextResponse }> {
+  const t0 = performance.now() // PERF-TEMP
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
+  const authMs = performance.now() - t0 // PERF-TEMP
   if (!user?.email) {
     return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) }
   }
@@ -45,6 +48,8 @@ export async function requireUser(
     .select("id, name, emp_id, email, gmail, role, allowed_years")
     .or(`email.eq."${email}",gmail.eq."${email}"`)
     .maybeSingle()
+
+  perfLog("requireUser", { getUserMs: authMs, engineerMs: performance.now() - t0 - authMs }) // PERF-TEMP
 
   const isAdmin = engineer?.role === "admin" || SUPER_ADMIN_EMAILS.includes(email)
   if (opts.admin && !isAdmin) {

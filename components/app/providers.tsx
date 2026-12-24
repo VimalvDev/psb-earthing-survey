@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
 import { Heartbeat } from "@/components/app/heartbeat"
 import { PwaProvider } from "@/components/app/pwa-provider"
+import { PerfProbe } from "@/components/app/perf-probe" // PERF-TEMP
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({
@@ -19,6 +20,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <PwaProvider>
         <Heartbeat />
+        <PerfProbe /> {/* PERF-TEMP */}
         {children}
       </PwaProvider>
     </QueryClientProvider>

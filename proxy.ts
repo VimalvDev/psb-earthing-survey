@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
+import { perfLog, perfRoute } from "@/lib/perf-log" // PERF-TEMP
 
 export async function proxy(request: NextRequest) {
+  const t0 = performance.now() // PERF-TEMP
   let supabaseResponse = NextResponse.next({
     request,
   })
@@ -28,9 +30,18 @@ export async function proxy(request: NextRequest) {
   )
 
   // Refresh session — required for Server Components to stay in sync
+  const tAuth = performance.now() // PERF-TEMP
   const { data: { user } } = await supabase.auth.getUser()
+  const authMs = performance.now() - tAuth // PERF-TEMP
 
   const { pathname } = request.nextUrl
+  // PERF-TEMP
+  perfLog("proxy", {
+    route: perfRoute(pathname),
+    kind: pathname.startsWith("/api/") ? "api" : request.headers.get("next-router-prefetch") ? "prefetch" : request.headers.get("rsc") ? "rsc" : "doc",
+    getUserMs: authMs,
+    totalMs: performance.now() - t0,
+  })
 
   // If user is not logged in and trying to access dashboard → redirect to login
   if (!user && pathname.startsWith("/dashboard")) {

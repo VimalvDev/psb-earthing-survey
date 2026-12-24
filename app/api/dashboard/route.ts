@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireUser } from "@/lib/server/require-user"
 import { createAdminClient } from "@/lib/supabase/admin"
+import { perfLog } from "@/lib/perf-log" // PERF-TEMP
 import {
   accessibleYears,
   computeDashboard,
@@ -25,6 +26,7 @@ const PAGE = 50
 // GET /api/dashboard?type=amc&year=2026-27&list=pending  → pending branches (&state, &q, &sort, &offset, &limit)
 // GET /api/dashboard?type=amc&year=2026-27&list=reports  → done reports of one state, as Records cards (same params)
 export async function GET(req: NextRequest) {
+  const t0 = performance.now() // PERF-TEMP
   const { caller, error } = await requireUser()
   if (error) return error
   if (!caller.engineer && !caller.isAdmin) return NextResponse.json({ error: "Forbidden" }, { status: 403 })
@@ -36,7 +38,9 @@ export async function GET(req: NextRequest) {
 
   try {
     // Service role, so every year rule is enforced here rather than by RLS
+    const tRead = performance.now() // PERF-TEMP
     const { branches, reports: allReports } = await readScope(createAdminClient(), type)
+    perfLog("api/dashboard", { list: params.get("list") ?? "stats", authMs: tRead - t0, readMs: performance.now() - tRead }) // PERF-TEMP
     const now = new Date()
     const years = accessibleYears(allReports.map((r) => r.financial_year), allowed, now)
     if (years.length === 0) return NextResponse.json({ noAccess: true, years })
