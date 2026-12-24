@@ -94,7 +94,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
               View Records
             </Link>
             {/* Admins and managers only; the server checks the role again */}
-            {d?.type === "installation" && d.canAddBranches && (
+            {d?.canAddBranches && (
               <button
                 type="button"
                 onClick={() => setAddingBranch(true)}
@@ -178,7 +178,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
       )}
 
       <Presence>
-        {addingBranch && <AddBranchDialog po={po[0]} onClose={() => setAddingBranch(false)} />}
+        {addingBranch && d && <AddBranchDialog type={d.type} po={po[0]} onClose={() => setAddingBranch(false)} />}
       </Presence>
 
       {d && <ListPanel list={list} type={d.type} year={d.year} returnFocus={opener} onClose={() => setList(null)} />}

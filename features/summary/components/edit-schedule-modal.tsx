@@ -1,7 +1,6 @@
 "use client";
 
-import { Presence } from "@/components/app/presence"
-import { useState, useEffect, useRef } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FiX, FiSave, FiLoader, FiSearch, FiTrash2, FiUploadCloud, FiCamera } from "react-icons/fi";
 import * as XLSX from "xlsx";
@@ -105,8 +104,16 @@ async function loadSchedule(year: string) {
     };
   });
 
-  return { rows: merged, engineers: engRes.data ?? [] };
+  return { rows: merged as SheetRow[], engineers: (engRes.data ?? []) as Engineer[] };
 }
+
+type Engineer = { name: string; emp_id: string; email: string; mobile_number: string | null; designation: string | null };
+// Rows come from loosely typed reads; pendingFile is a photo picked here, sent on save
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the sheet's row fields were untyped before this change
+type SheetRow = Record<string, any>;
+// One empty list for every render, so memoized rows and lists keep their inputs
+const NO_ROWS: SheetRow[] = [];
+const NO_ENGINEERS: Engineer[] = [];
 
 export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
   const queryClient = useQueryClient();
@@ -115,16 +122,14 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
     queryKey: ["edit-schedule", year],
     queryFn: () => loadSchedule(year),
   });
-  const [edited, setData] = useState<any[] | null>(null);
-  const data = edited ?? loaded?.rows ?? [];
-  const engineers = loaded?.engineers ?? [];
+  const [edited, setData] = useState<SheetRow[] | null>(null);
+  const data = edited ?? loaded?.rows ?? NO_ROWS;
+  const engineers = loaded?.engineers ?? NO_ENGINEERS;
   const [isSaving, setIsSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedState, setSelectedState] = useState("");
   const [selectedDistrict, setSelectedDistrict] = useState("");
   const [deletedBics, setDeletedBics] = useState<string[]>([]);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newBranch, setNewBranch] = useState({ bic: "", branch_name: "", address: "", state: "", district: "", zone: "" });
   const [uploadingRow, setUploadingRow] = useState<number | null>(null);
   const [draggedRow, setDraggedRow] = useState<number | null>(null);
   const supabase = createClient();
@@ -135,47 +140,51 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
     alert("Unable to load branch records. Please try again.");
   }, [loadError]);
 
-  const handleChange = (index: number, field: string, value: string) => {
-    const newData = [...data];
-    newData[index] = { ...newData[index], [field]: value, isModified: true };
-    setData(newData);
-  };
+  // The box updates at once; the 1,800-row filter follows when the device has time
+  const deferredSearch = useDeferredValue(searchQuery);
+  const stateOptions = useMemo(
+    () => Array.from(new Set(data.map(d => d.state).filter(Boolean))).sort() as string[],
+    [data]
+  );
+  const districtOptions = useMemo(
+    () => Array.from(new Set(data.filter(d => !selectedState || d.state === selectedState).map(d => d.district).filter(Boolean))).sort() as string[],
+    [data, selectedState]
+  );
 
-  const handleAddBranch = () => {
-    setIsAddModalOpen(true);
-  };
+  // Stable handlers (they change only when fresh rows load), so unchanged rows skip re-rendering
+  const loadedRows = loaded?.rows;
+  const updateRows = useCallback(
+    (fn: (rows: SheetRow[]) => SheetRow[]) => setData((prev) => fn(prev ?? loadedRows ?? NO_ROWS)),
+    [loadedRows]
+  );
 
-  const submitNewBranch = () => {
-    if (!newBranch.bic) return alert("Branch Code is required.");
-    const normalizedBic = newBranch.bic.trim().toUpperCase();
-    if (data.some(r => String(r.bic).trim().toUpperCase() === normalizedBic)) {
-      return alert("Branch Code already exists in the table.");
-    }
-    setData([{ ...newBranch, date: "", spd: "no", earthing: "no", hasSurvey: false, isNew: true, isModified: true, surveyor_emp_id: "" }, ...data]);
-    setNewBranch({ bic: "", branch_name: "", address: "", state: "", district: "", zone: "" });
-    setIsAddModalOpen(false);
-  };
+  const handleChange = useCallback((index: number, field: string, value: string) => {
+    updateRows((rows) => {
+      const next = [...rows];
+      next[index] = { ...next[index], [field]: value, isModified: true };
+      return next;
+    });
+  }, [updateRows]);
 
-  const handleImageUpload = (index: number, file: File) => {
-    const row = data[index];
-    if (!row.bic || !row.surveyor_emp_id) {
+  // file null removes the pending photo
+  const handleImageUpload = useCallback((index: number, row: SheetRow, file: File | null) => {
+    if (file && (!row.bic || !row.surveyor_emp_id)) {
       alert("Please ensure Branch Code and Surveyor are selected before uploading.");
       return;
     }
-    const newData = [...data];
-    newData[index] = { ...newData[index], pendingFile: file };
-    setData(newData);
-  };
+    updateRows((rows) => {
+      const next = [...rows];
+      next[index] = { ...next[index], pendingFile: file };
+      return next;
+    });
+  }, [updateRows]);
 
-  const handleDeleteBranch = (index: number) => {
-    const row = data[index];
-    if (row.bic && !row.isNew) {
+  const handleDeleteBranch = useCallback((index: number, row: SheetRow) => {
+    if (row.bic) {
       setDeletedBics(prev => [...prev, String(row.bic).trim().toUpperCase()]);
     }
-    const newData = [...data];
-    newData.splice(index, 1);
-    setData(newData);
-  };
+    updateRows((rows) => rows.filter((_, i) => i !== index));
+  }, [updateRows]);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -274,7 +283,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
       data.forEach(r => {
         if (!r.bic) return; // Skip empty branch codes
 
-        if (r.isModified || r.isNew) {
+        if (r.isModified) {
           branchesToUpsert.push({
             bic: r.bic.trim().toUpperCase(),
             address: r.address || "",
@@ -333,7 +342,6 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
       alert("Failed to save schedule: " + err.message);
     } finally {
       // Even a failed save may have created reports: reload this sheet and every report list
-      queryClient.invalidateQueries({ queryKey: ["edit-schedule"] });
       invalidateReportData(queryClient);
       setIsSaving(false);
     }
@@ -372,7 +380,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
                 className="px-3 py-2 rounded-xl border border-gray-200 text-sm focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] outline-none bg-white text-gray-700 max-w-[150px]"
               >
                 <option value="">All States</option>
-                {Array.from(new Set(data.map(d => d.state).filter(Boolean))).sort().map(s => (
+                {stateOptions.map(s => (
                   <option key={s as string} value={s as string}>{s as string}</option>
                 ))}
               </select>
@@ -382,17 +390,11 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
                 className="px-3 py-2 rounded-xl border border-gray-200 text-sm focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] outline-none bg-white text-gray-700 max-w-[150px]"
               >
                 <option value="">All Districts</option>
-                {Array.from(new Set(data.filter(d => !selectedState || d.state === selectedState).map(d => d.district).filter(Boolean))).sort().map(d => (
+                {districtOptions.map(d => (
                   <option key={d as string} value={d as string}>{d as string}</option>
                 ))}
               </select>
             </div>
-            <button
-              onClick={handleAddBranch}
-              className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium text-sm transition-colors"
-            >
-              + Add Branch
-            </button>
             <button
               onClick={handleSave}
               disabled={isSaving || isLoading}
@@ -434,148 +436,18 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
                       <th className="px-4 py-3 whitespace-nowrap w-10"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {data.map((row, i) => {
-                      if (selectedState && row.state !== selectedState) return null;
-                      if (selectedDistrict && row.district !== selectedDistrict) return null;
-
-                      if (searchQuery) {
-                        const searchLower = searchQuery.toLowerCase();
-                        const matchesBic = row.bic?.toLowerCase().includes(searchLower);
-                        const matchesAddress = row.address?.toLowerCase().includes(searchLower);
-                        if (!matchesBic && !matchesAddress) return null;
-                      }
-                      
-                      return (
-                      <tr key={i} className={`transition-colors ${row.hasSurvey ? 'bg-green-50/50 hover:bg-green-50' : 'hover:bg-gray-50'}`}>
-                        <td className="px-4 py-2 font-medium text-gray-900 whitespace-nowrap w-32">
-                          <input
-                            type="text"
-                            placeholder="A0000"
-                            value={row.bic}
-                            onChange={(e) => handleChange(i, "bic", e.target.value)}
-                            disabled={row.hasSurvey}
-                            className={`w-full px-2 py-1.5 border border-transparent rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-transparent text-gray-800 ${row.hasSurvey ? 'opacity-70 cursor-not-allowed' : ''}`}
-                          />
-                        </td>
-                        <td className="px-4 py-2 text-gray-500">
-                           <input
-                            type="text"
-                            placeholder="State"
-                            value={row.state || ""}
-                            onChange={(e) => handleChange(i, "state", e.target.value)}
-                            className="w-full px-2 py-1.5 border border-transparent rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-transparent text-gray-800"
-                          />
-                        </td>
-                        <td className="px-4 py-2 text-gray-500">
-                           <input
-                            type="text"
-                            placeholder="District"
-                            value={row.district || ""}
-                            onChange={(e) => handleChange(i, "district", e.target.value)}
-                            className="w-full px-2 py-1.5 border border-transparent rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-transparent text-gray-800"
-                          />
-                        </td>
-                        <td className="px-4 py-2">
-                          <select
-                            value={row.surveyor_emp_id || ""}
-                            onChange={(e) => handleChange(i, "surveyor_emp_id", e.target.value)}
-                            className={`w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800 ${row.hasSurvey ? 'opacity-90 bg-green-50/50' : ''}`}
-                          >
-                            <option value="">Select Surveyor</option>
-                            {engineers.map(e => (
-                              <option key={e.emp_id} value={e.emp_id}>{e.name} ({e.emp_id})</option>
-                            ))}
-                            {row.hasSurvey && row.surveyor_emp_id && !engineers.find(e => String(e.emp_id) === String(row.surveyor_emp_id)) && (
-                              <option value={row.surveyor_emp_id}>{row.surveyor_name || row.surveyor_emp_id}</option>
-                            )}
-                          </select>
-                        </td>
-                        <td className="px-4 py-2">
-                          <input
-                            type="text"
-                            placeholder="DD/MM/YYYY"
-                            value={row.date}
-                            onChange={(e) => handleChange(i, "date", e.target.value)}
-                            disabled={row.hasSurvey}
-                            className={`w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800 ${row.hasSurvey ? 'opacity-70 cursor-not-allowed bg-gray-50' : ''}`}
-                          />
-                        </td>
-                        <td className="px-4 py-2">
-                          <select
-                            value={row.spd}
-                            onChange={(e) => handleChange(i, "spd", e.target.value)}
-                            className="w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800"
-                          >
-                            <option value="yes">yes</option>
-                            <option value="no">no</option>
-                          </select>
-                        </td>
-                        <td className="px-4 py-2">
-                          <select
-                            value={row.earthing}
-                            onChange={(e) => handleChange(i, "earthing", e.target.value)}
-                            className="w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800"
-                          >
-                            <option value="yes">yes</option>
-                            <option value="no">no</option>
-                          </select>
-                        </td>
-                        <td className="px-4 py-2">
-                          {!row.hasSurvey && (
-                            <div className="relative">
-                              {row.pendingFile ? (
-                                <div className="text-[#027D3F] flex items-center justify-between gap-1.5 text-xs font-semibold px-2 py-1.5 bg-green-50 rounded-lg border border-green-200">
-                                  <span>Pending Save</span>
-                                  <button onClick={() => { const nd = [...data]; nd[i] = { ...nd[i], pendingFile: null }; setData(nd); }} className="text-red-500 hover:text-red-700 bg-red-50 rounded-full p-1" title="Remove photo">
-                                    <FiX size={12} />
-                                  </button>
-                                </div>
-                              ) : (
-                                <>
-                                  <label 
-                                    className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border ${draggedRow === i ? 'border-[#027D3F] bg-green-50 text-[#027D3F] border-dashed border-2' : 'border-[#027D3F] text-[#027D3F] hover:bg-[#027D3F] hover:text-white'} cursor-pointer transition-colors text-xs font-semibold`}
-                                    onDragOver={(e) => { e.preventDefault(); setDraggedRow(i); }}
-                                    onDragLeave={(e) => { e.preventDefault(); setDraggedRow(null); }}
-                                    onDrop={(e) => {
-                                      e.preventDefault();
-                                      setDraggedRow(null);
-                                      if (e.dataTransfer.files?.[0]) {
-                                        handleImageUpload(i, e.dataTransfer.files[0]);
-                                      }
-                                    }}
-                                  >
-                                    <FiCamera size={14} /> {draggedRow === i ? 'Drop Photo!' : 'Photo'}
-                                    <input
-                                      type="file"
-                                      accept="image/*"
-                                      className="hidden"
-                                      onChange={(e) => e.target.files?.[0] && handleImageUpload(i, e.target.files[0])}
-                                    />
-                                  </label>
-                                </>
-                              )}
-                            </div>
-                          )}
-                          {row.hasSurvey && (
-                            <span className="text-xs font-semibold text-green-700 bg-green-100 px-2 py-1 rounded-md block text-center">Uploaded</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 text-right">
-                          {!row.hasSurvey && (
-                            <button
-                              onClick={() => handleDeleteBranch(i)}
-                              className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                              title="Delete branch"
-                            >
-                              <FiTrash2 size={16} />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
+                  <SheetBody
+                    rows={data}
+                    state={selectedState}
+                    district={selectedDistrict}
+                    search={deferredSearch}
+                    engineers={engineers}
+                    draggedRow={draggedRow}
+                    onChange={handleChange}
+                    onImage={handleImageUpload}
+                    onDelete={handleDeleteBranch}
+                    onDrag={setDraggedRow}
+                  />
                 </table>
               </div>
             </div>
@@ -583,87 +455,178 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
         </div>
       </div>
 
-      {/* Add Branch Modal */}
-      <Presence>{isAddModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md border border-gray-100 p-6">
-            <h3 className="text-lg font-bold text-gray-900 mb-4">Add New Branch</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Branch Code</label>
-                <input
-                  type="text"
-                  value={newBranch.bic}
-                  onChange={e => setNewBranch(p => ({ ...p, bic: e.target.value.toUpperCase() }))}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-[#027D3F] focus:border-[#027D3F] outline-none text-sm"
-                  placeholder="e.g. A0000"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Branch Name</label>
-                <input
-                  type="text"
-                  value={newBranch.branch_name}
-                  onChange={e => setNewBranch(p => ({ ...p, branch_name: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-[#027D3F] focus:border-[#027D3F] outline-none text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Address</label>
-                <input
-                  type="text"
-                  value={newBranch.address}
-                  onChange={e => setNewBranch(p => ({ ...p, address: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-[#027D3F] focus:border-[#027D3F] outline-none text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">State</label>
-                  <input
-                    type="text"
-                    value={newBranch.state}
-                    onChange={e => setNewBranch(p => ({ ...p, state: e.target.value.toUpperCase() }))}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-[#027D3F] focus:border-[#027D3F] outline-none text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">District</label>
-                  <input
-                    type="text"
-                    value={newBranch.district}
-                    onChange={e => setNewBranch(p => ({ ...p, district: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-[#027D3F] focus:border-[#027D3F] outline-none text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Zone</label>
-                <input
-                  type="text"
-                  value={newBranch.zone}
-                  onChange={e => setNewBranch(p => ({ ...p, zone: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-[#027D3F] focus:border-[#027D3F] outline-none text-sm"
-                />
-              </div>
-            </div>
-            <div className="flex gap-3 mt-6">
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="flex-1 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium text-sm transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={submitNewBranch}
-                className="flex-1 py-2 text-white bg-[#027D3F] hover:bg-[#02612f] rounded-lg font-medium text-sm transition-colors"
-              >
-                Add Branch
-              </button>
-            </div>
-          </div>
-        </div>
-      )}</Presence>
     </div>
   );
 }
+
+type RowProps = {
+  row: SheetRow;
+  i: number;
+  engineers: Engineer[];
+  isDragged: boolean;
+  onChange: (index: number, field: string, value: string) => void;
+  onImage: (index: number, row: SheetRow, file: File | null) => void;
+  onDelete: (index: number, row: SheetRow) => void;
+  onDrag: (index: number | null) => void;
+};
+
+const FIRST_ROWS = 60;
+
+/**
+ * The sheet's rows. Mounted once the data is there: the first 60 show at once and the rest
+ * follow in a background render the browser can interrupt, so opening ~1,800 rows does not
+ * freeze slow phones. Only the count is deferred; rows stay live, so typing is never delayed.
+ */
+function SheetBody({ rows, state, district, search, draggedRow, ...rowProps }: Omit<RowProps, "row" | "i" | "isDragged"> & {
+  rows: SheetRow[];
+  state: string;
+  district: string;
+  search: string;
+  draggedRow: number | null;
+}) {
+  const shown = useDeferredValue(rows.length, Math.min(rows.length, FIRST_ROWS));
+  const searchLower = search.toLowerCase();
+  return (
+    <tbody className="divide-y divide-gray-100">
+      {rows.map((row, i) => {
+        if (i >= shown) return null;
+        if (state && row.state !== state) return null;
+        if (district && row.district !== district) return null;
+        if (searchLower && !row.bic?.toLowerCase().includes(searchLower) && !row.address?.toLowerCase().includes(searchLower)) return null;
+        return <ScheduleRow key={i} row={row} i={i} isDragged={draggedRow === i} {...rowProps} />;
+      })}
+    </tbody>
+  );
+}
+
+/** One sheet row. Memoized: typing in one row re-renders that row, not all ~1,800. */
+const ScheduleRow = memo(function ScheduleRow({ row, i, engineers, isDragged, onChange, onImage, onDelete, onDrag }: RowProps) {
+  return (
+      <tr className={`transition-colors ${row.hasSurvey ? 'bg-green-50/50 hover:bg-green-50' : 'hover:bg-gray-50'}`}>
+        <td className="px-4 py-2 font-medium text-gray-900 whitespace-nowrap w-32">
+          <input
+            type="text"
+            placeholder="A0000"
+            value={row.bic}
+            onChange={(e) => onChange(i, "bic", e.target.value)}
+            disabled={row.hasSurvey}
+            className={`w-full px-2 py-1.5 border border-transparent rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-transparent text-gray-800 ${row.hasSurvey ? 'opacity-70 cursor-not-allowed' : ''}`}
+          />
+        </td>
+        <td className="px-4 py-2 text-gray-500">
+           <input
+            type="text"
+            placeholder="State"
+            value={row.state || ""}
+            onChange={(e) => onChange(i, "state", e.target.value)}
+            className="w-full px-2 py-1.5 border border-transparent rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-transparent text-gray-800"
+          />
+        </td>
+        <td className="px-4 py-2 text-gray-500">
+           <input
+            type="text"
+            placeholder="District"
+            value={row.district || ""}
+            onChange={(e) => onChange(i, "district", e.target.value)}
+            className="w-full px-2 py-1.5 border border-transparent rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-transparent text-gray-800"
+          />
+        </td>
+        <td className="px-4 py-2">
+          <select
+            value={row.surveyor_emp_id || ""}
+            onChange={(e) => onChange(i, "surveyor_emp_id", e.target.value)}
+            className={`w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800 ${row.hasSurvey ? 'opacity-90 bg-green-50/50' : ''}`}
+          >
+            <option value="">Select Surveyor</option>
+            {engineers.map(e => (
+              <option key={e.emp_id} value={e.emp_id}>{e.name} ({e.emp_id})</option>
+            ))}
+            {row.hasSurvey && row.surveyor_emp_id && !engineers.find(e => String(e.emp_id) === String(row.surveyor_emp_id)) && (
+              <option value={row.surveyor_emp_id}>{row.surveyor_name || row.surveyor_emp_id}</option>
+            )}
+          </select>
+        </td>
+        <td className="px-4 py-2">
+          <input
+            type="text"
+            placeholder="DD/MM/YYYY"
+            value={row.date}
+            onChange={(e) => onChange(i, "date", e.target.value)}
+            disabled={row.hasSurvey}
+            className={`w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800 ${row.hasSurvey ? 'opacity-70 cursor-not-allowed bg-gray-50' : ''}`}
+          />
+        </td>
+        <td className="px-4 py-2">
+          <select
+            value={row.spd}
+            onChange={(e) => onChange(i, "spd", e.target.value)}
+            className="w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800"
+          >
+            <option value="yes">yes</option>
+            <option value="no">no</option>
+          </select>
+        </td>
+        <td className="px-4 py-2">
+          <select
+            value={row.earthing}
+            onChange={(e) => onChange(i, "earthing", e.target.value)}
+            className="w-full px-3 py-1.5 border border-gray-200 rounded-lg outline-none focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] transition-all bg-white text-gray-800"
+          >
+            <option value="yes">yes</option>
+            <option value="no">no</option>
+          </select>
+        </td>
+        <td className="px-4 py-2">
+          {!row.hasSurvey && (
+            <div className="relative">
+              {row.pendingFile ? (
+                <div className="text-[#027D3F] flex items-center justify-between gap-1.5 text-xs font-semibold px-2 py-1.5 bg-green-50 rounded-lg border border-green-200">
+                  <span>Pending Save</span>
+                  <button onClick={() => onImage(i, row, null)} className="text-red-500 hover:text-red-700 bg-red-50 rounded-full p-1" title="Remove photo">
+                    <FiX size={12} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label 
+                    className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border ${isDragged ? 'border-[#027D3F] bg-green-50 text-[#027D3F] border-dashed border-2' : 'border-[#027D3F] text-[#027D3F] hover:bg-[#027D3F] hover:text-white'} cursor-pointer transition-colors text-xs font-semibold`}
+                    onDragOver={(e) => { e.preventDefault(); onDrag(i); }}
+                    onDragLeave={(e) => { e.preventDefault(); onDrag(null); }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      onDrag(null);
+                      if (e.dataTransfer.files?.[0]) {
+                        onImage(i, row, e.dataTransfer.files[0]);
+                      }
+                    }}
+                  >
+                    <FiCamera size={14} /> {isDragged ? 'Drop Photo!' : 'Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => e.target.files?.[0] && onImage(i, row, e.target.files[0])}
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+          )}
+          {row.hasSurvey && (
+            <span className="text-xs font-semibold text-green-700 bg-green-100 px-2 py-1 rounded-md block text-center">Uploaded</span>
+          )}
+        </td>
+        <td className="px-4 py-2 text-right">
+          {!row.hasSurvey && (
+            <button
+              onClick={() => onDelete(i, row)}
+              className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+              title="Delete branch"
+            >
+              <FiTrash2 size={16} />
+            </button>
+          )}
+        </td>
+      </tr>
+  );
+});

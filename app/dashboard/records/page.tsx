@@ -1,7 +1,7 @@
 "use client"
 
 import { Presence } from "@/components/app/presence"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { TabIndicator } from "@/components/app/tab-indicator"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
@@ -67,6 +67,9 @@ function SkeletonCard() {
     </div>
   )
 }
+
+// One empty list for every render, so the memoized filters sidebar is not re-rendered for nothing
+const NO_OPTIONS: string[] = []
 
 // ── Page ───────────────────────────────────────────────────────────────────
 
@@ -175,7 +178,8 @@ export default function RecordsPage() {
     setDeleteError("")
   }
 
-  function handleToggleSelect(record: SurveyRecord) {
+  // Stable, so the memoized record cards skip re-rendering while the user types
+  const handleToggleSelect = useCallback((record: SurveyRecord) => {
     setSelectedRecords((prev) => {
       if (prev.some((r) => r.id === record.id)) {
         const next = prev.filter((r) => r.id !== record.id)
@@ -184,7 +188,7 @@ export default function RecordsPage() {
       }
       return [...prev, record]
     })
-  }
+  }, [])
 
   function handleTogglePageSelection() {
     const pageRecords = pageData?.records ?? []
@@ -587,10 +591,10 @@ export default function RecordsPage() {
             filters={filters}
             setFilter={setFilter}
             clearFilters={clearFilters}
-            states={filterOptions?.states ?? []}
-            districts={filterOptions?.districts ?? []}
-            zones={filterOptions?.zones ?? []}
-            years={filterOptions?.years ?? []}
+            states={filterOptions?.states ?? NO_OPTIONS}
+            districts={filterOptions?.districts ?? NO_OPTIONS}
+            zones={filterOptions?.zones ?? NO_OPTIONS}
+            years={filterOptions?.years ?? NO_OPTIONS}
           />
       </div>
       </div>

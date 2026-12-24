@@ -1,5 +1,6 @@
 "use client"
 
+import { memo } from "react"
 import { FiRefreshCw } from "react-icons/fi"
 import { Filters, StatusFilter } from "@/features/records/types"
 
@@ -13,7 +14,8 @@ type FieldsProps = {
 }
 
 /** Filters, always shown: a column beside the records, or above them on phones where there is no room beside. */
-export function FiltersSidebar({ clearFilters, ...fields }: FieldsProps & { clearFilters: () => void }) {
+/** Memoized: it holds long option lists and need not re-render on every search keystroke. */
+export const FiltersSidebar = memo(function FiltersSidebar({ clearFilters, ...fields }: FieldsProps & { clearFilters: () => void }) {
   return (
     <aside
       aria-label="Filters"
@@ -33,7 +35,7 @@ export function FiltersSidebar({ clearFilters, ...fields }: FieldsProps & { clea
       </div>
     </aside>
   )
-}
+})
 
 function ClearFiltersButton({ onClick }: { onClick: () => void }) {
   return (

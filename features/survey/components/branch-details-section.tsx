@@ -1,7 +1,7 @@
 "use client";
 
 import { Input } from "@/components/ui/input";
-import { useState, useRef } from "react";
+import { memo, useState, useRef } from "react";
 import {
   Select,
   SelectContent,
@@ -39,7 +39,7 @@ interface BranchDetailsSectionProps {
   currentSurveyId?: string;
 }
 
-export function BranchDetailsSection({ onChange, values, currentSurveyId }: BranchDetailsSectionProps) {
+export const BranchDetailsSection = memo(function BranchDetailsSection({ onChange, values, currentSurveyId }: BranchDetailsSectionProps) {
   const [existingSurveys, setExistingSurveys] = useState<any[]>([]);
   const [branch, setBranch] = useState<BranchData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -278,4 +278,4 @@ export function BranchDetailsSection({ onChange, values, currentSurveyId }: Bran
       </div>
     </FormSection>
   );
-}
+})

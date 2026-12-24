@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { FiCheck, FiLoader } from "react-icons/fi"
 import { ALL_STATES } from "@/features/summary/states"
 import { invalidateReportData } from "@/features/records/queries"
+import type { ReportType } from "@/features/records/types"
 
 const EMPTY_BRANCH = { bic: "", branch_name: "", address: "", state: "", district: "", zone: "" }
 const input =
@@ -12,10 +13,18 @@ const input =
 const label = "mb-1 block text-xs font-medium text-gray-500"
 
 /**
- * Adds New Implementation branches one at a time. The PO details stay filled in after each save,
+ * Adds AMC or New Implementation branches one at a time. The PO details stay filled in after each save,
  * so a whole purchase order can be entered in a row. The server checks the role again.
  */
-export function AddBranchDialog({ po, onClose }: { po?: { po_no: string; po_date: string | null }; onClose: () => void }) {
+export function AddBranchDialog({
+  type,
+  po,
+  onClose,
+}: {
+  type: ReportType
+  po?: { po_no: string; po_date: string | null }
+  onClose: () => void
+}) {
   const queryClient = useQueryClient()
   const [order, setOrder] = useState({ po_no: po?.po_no ?? "", po_date: po?.po_date ?? "" })
   const [branch, setBranch] = useState(EMPTY_BRANCH)
@@ -42,7 +51,7 @@ export function AddBranchDialog({ po, onClose }: { po?: { po_no: string; po_date
       const res = await fetch("/api/branches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...branch, ...order }),
+        body: JSON.stringify({ ...branch, ...order, report_type: type }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || "Could not add the branch. Try again.")
@@ -72,12 +81,12 @@ export function AddBranchDialog({ po, onClose }: { po?: { po_no: string; po_date
         <h2 id="add-branch-title" className="text-lg font-bold text-gray-900">
           Add branch
         </h2>
-        <p className="mt-0.5 mb-5 text-[13px] text-gray-500">New Implementation. The PO details stay filled in for the next branch.</p>
+        <p className="mt-0.5 mb-5 text-[13px] text-gray-500">{type === "amc" ? "AMC" : "New Implementation"}. The PO details stay filled in for the next branch.</p>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label htmlFor="ab-po" className={label}>PO number</label>
-            <input id="ab-po" required value={order.po_no} onChange={(e) => setOrder((o) => ({ ...o, po_no: e.target.value }))} className={input} />
+            <input id="ab-po" required={type === "installation"} value={order.po_no} onChange={(e) => setOrder((o) => ({ ...o, po_no: e.target.value }))} className={input} />
           </div>
           <div>
             <label htmlFor="ab-po-date" className={label}>PO date</label>

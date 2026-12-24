@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -37,7 +37,7 @@ interface EarthingReadingsTableProps {
   onStatusChange: (statuses: BadgeStatus[]) => void;
 }
 
-export function EarthingReadingsTable({
+export const EarthingReadingsTable = memo(function EarthingReadingsTable({
   data,
   onChange,
   onStatusChange,
@@ -148,4 +148,4 @@ export function EarthingReadingsTable({
       </div>
     </FormSection>
   );
-}
+})

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import {
   FiMapPin,
@@ -30,7 +31,8 @@ interface RecordCardProps {
   onToggleSelect?: (record: SurveyRecord) => void;
 }
 
-export function RecordCard({
+/** Memoized: the Records page re-renders on every search keystroke, the cards need not. */
+export const RecordCard = memo(function RecordCard({
   record,
   selectionMode = false,
   isSelected = false,
@@ -226,4 +228,4 @@ export function RecordCard({
       )}
     </div>
   );
-}
+})

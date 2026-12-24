@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image"
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -127,10 +127,11 @@ export default function NewSurveyPage() {
     survey_type: "annual-audit",
   });
 
-  function handleBranchChange(field: string, value: string) {
+  // Stable callbacks, so the memoized sections skip re-rendering while another one is typed in
+  const handleBranchChange = useCallback((field: string, value: string) => {
     setBranchValues((prev) => ({ ...prev, [field]: value }));
     setIsDirty(true);
-  }
+  }, []);
 
   // Earthing readings + equipment
   const [readingsData, setReadingsData] = useState<ReadingsData>({
@@ -143,6 +144,10 @@ export default function NewSurveyPage() {
   });
 
   // Reading statuses — updated live by EarthingReadingsTable
+  const handleReadingsChange = useCallback((d: ReadingsData) => {
+    setReadingsData(d);
+    setIsDirty(true);
+  }, []);
   const [readingStatuses, setReadingStatuses] = useState<BadgeStatus[]>([]);
 
   // Checklist
@@ -329,7 +334,7 @@ export default function NewSurveyPage() {
           <motion.div variants={itemVariants}>
             <EarthingReadingsTable
               data={readingsData}
-              onChange={(d) => { setReadingsData(d); setIsDirty(true); }}
+              onChange={handleReadingsChange}
               onStatusChange={setReadingStatuses}
             />
           </motion.div>

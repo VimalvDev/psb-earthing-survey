@@ -998,6 +998,7 @@ export default function RecordDetailPage() {
                           <img
                             src={url}
                             alt={label}
+                            decoding="async"
                             className="w-full h-full object-cover transition-transform duration-300"
                           />
                           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors" />

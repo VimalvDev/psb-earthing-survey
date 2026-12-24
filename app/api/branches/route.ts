@@ -5,7 +5,7 @@ import { ALL_STATES } from "@/features/summary/states"
 
 const text = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 
-// POST /api/branches → add one New Implementation branch. Admins and managers only.
+// POST /api/branches → add one AMC or New Implementation branch (report_type). Admins and managers only.
 export async function POST(request: Request) {
   const { caller, error } = await requireUser()
   if (error) return error
@@ -14,6 +14,11 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => null)
+  // Older clients send no type: they only added New Implementation branches
+  const reportType = body?.report_type ?? "installation"
+  if (reportType !== "amc" && reportType !== "installation") {
+    return NextResponse.json({ error: "Unknown report type." }, { status: 400 })
+  }
   const bic = text(body?.bic, 20).toUpperCase()
   const address = text(body?.address)
   const poNo = text(body?.po_no, 100)
@@ -23,7 +28,8 @@ export async function POST(request: Request) {
   if (!/^[A-Z0-9-]+$/.test(bic)) return NextResponse.json({ error: "Enter a branch code (letters and numbers)." }, { status: 400 })
   if (!address) return NextResponse.json({ error: "Enter the branch address." }, { status: 400 })
   if (!state) return NextResponse.json({ error: "Choose a state." }, { status: 400 })
-  if (!poNo) return NextResponse.json({ error: "Enter the PO number." }, { status: 400 })
+  // AMC branches were added without a PO before; New Implementation ones always have one
+  if (!poNo && reportType === "installation") return NextResponse.json({ error: "Enter the PO number." }, { status: 400 })
   if (poDate && (!/^\d{4}-\d{2}-\d{2}$/.test(poDate) || Number.isNaN(Date.parse(poDate)))) {
     return NextResponse.json({ error: "Enter a valid PO date." }, { status: 400 })
   }
@@ -45,8 +51,8 @@ export async function POST(request: Request) {
     state: state.label.toUpperCase(),
     district: text(body?.district).toUpperCase() || null,
     zone: text(body?.zone).toUpperCase() || null,
-    report_type: "installation",
-    po_no: poNo,
+    report_type: reportType,
+    po_no: poNo || null,
     po_date: poDate || null,
   })
   if (insertError) {

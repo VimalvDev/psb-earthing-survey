@@ -12,7 +12,7 @@ import type { LoggedInUser } from "@/lib/hooks/use-current-user"
 
 const MINUTE = 60 * 1000
 
-/** Keys to invalidate after a report is created, edited or deleted. */
+/** Keys to invalidate after a report or branch is created, edited or deleted. */
 export const REPORT_DATA_KEYS = [
   ["records"],
   ["survey-detail"],
@@ -22,6 +22,7 @@ export const REPORT_DATA_KEYS = [
   ["dashboard-state"],
   ["dashboard-list"],
   ["branch-progress"],
+  ["edit-schedule"],
 ] as const
 
 /** After a report is created, edited or deleted: lists, that record, counts and the dashboard. */

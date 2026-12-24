@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { memo, useRef, useState } from "react"
 import { Camera, ImageIcon, Loader2, X } from "lucide-react"
 import { FormSection, CodeTag } from "@/features/survey/components/form-section"
 import { createClient } from "@/lib/supabase/client"
@@ -98,7 +98,7 @@ async function compressImage(file: File): Promise<Blob> {
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-export function PhotoCapture({ surveyId, photos, onChange }: PhotoCaptureProps) {
+export const PhotoCapture = memo(function PhotoCapture({ surveyId, photos, onChange }: PhotoCaptureProps) {
   const supabase = createClient()
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const [uploading, setUploading] = useState<Record<string, boolean>>({})
@@ -273,4 +273,4 @@ export function PhotoCapture({ surveyId, photos, onChange }: PhotoCaptureProps) 
       </p>
     </FormSection>
   )
-}
+})
