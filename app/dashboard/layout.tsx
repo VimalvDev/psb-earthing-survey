@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
 import {
-  ChartColumn,
   ClipboardList,
   Download,
   LayoutDashboard,
@@ -31,7 +30,6 @@ const MAIN_NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/overview", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dashboard/survey", label: "Survey", icon: SquarePen },
   { href: "/dashboard/records", label: "Records", icon: ClipboardList },
-  { href: "/dashboard/summary", label: "Summary", icon: ChartColumn },
 ]
 
 const ADMIN_NAV_ITEM: NavItem = { href: "/dashboard/admin", label: "Admin", icon: ShieldCheck }
@@ -139,7 +137,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isVisitor = user?.role === "visitor"
 
   const filteredMainNav = isVisitor
-    ? MAIN_NAV_ITEMS.filter(item => item.label !== "Survey" && item.label !== "Dashboard")
+    ? MAIN_NAV_ITEMS.filter(item => item.label !== "Survey")
     : MAIN_NAV_ITEMS
 
   const secondaryNavItems = isAdmin ? [ADMIN_NAV_ITEM, SETTINGS_NAV_ITEM] : [SETTINGS_NAV_ITEM]

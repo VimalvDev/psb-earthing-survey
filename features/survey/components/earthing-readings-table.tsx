@@ -74,7 +74,7 @@ export function EarthingReadingsTable({
           return (
             <li
               key={pit.epId}
-              className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 border-b border-border py-4 first:pt-0 last:border-b-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_9rem_6rem]"
+              className="grid grid-cols-[8rem_1fr] items-center gap-x-4 gap-y-3 border-b border-border py-4 first:pt-0 last:border-b-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_9rem_6rem]"
             >
               <div className="col-span-2 flex min-w-0 items-start gap-3 md:col-span-1">
                 <CodeTag className="mt-px shrink-0">{pit.epId}</CodeTag>
@@ -99,7 +99,7 @@ export function EarthingReadingsTable({
                   value={value}
                   onChange={(e) => handleReadingChange(pit.epId, e.target.value)}
                   aria-invalid={status === "Fail" || undefined}
-                  className="h-12 pr-8 text-right font-mono text-lg tabular-nums md:h-11 md:text-lg"
+                  className="pr-8 text-right font-mono tabular-nums"
                 />
                 <span
                   aria-hidden

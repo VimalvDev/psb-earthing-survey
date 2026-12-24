@@ -19,7 +19,7 @@ import { useRecordsFilters } from "@/features/records/use-records-filters"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
 import { RecordsToolbar } from "@/features/records/components/records-toolbar"
 import { ActiveFilterChips } from "@/features/records/components/active-filter-chips"
-import { FiltersSheet } from "@/features/records/components/filters-sheet"
+import { FiltersSheet, FiltersSidebar } from "@/features/records/components/filters-sheet"
 import {
   RangeSelectorPanel,
   BulkDeleteConfirmModal,
@@ -150,6 +150,8 @@ export default function RecordsPage() {
   const sortBy = filters.sortBy
   const currentPage = filters.page
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  // Wide screens show the filters as a column beside the records; the button hides and shows it
+  const [filtersColumnOpen, setFiltersColumnOpen] = useState(true)
 
   // ── Admin Bulk / Range Selection State ─────────────────────────────────
   const [selectionMode, setSelectionMode] = useState(false)
@@ -520,7 +522,8 @@ export default function RecordsPage() {
         )}
       </div>
 
-      {/* Main layout */}
+      {/* Main layout, with the filters column beside it on wide screens */}
+      <div className={filtersColumnOpen ? "xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-6" : ""}>
       <div className="flex flex-col gap-4">
         <RecordsToolbar
           localSearch={localSearch}
@@ -531,7 +534,11 @@ export default function RecordsPage() {
           years={filterOptions?.years ?? []}
           states={filterOptions?.states ?? []}
           districts={filterOptions?.districts ?? []}
-          onOpenFilters={() => setMobileFiltersOpen(true)}
+          onOpenFilters={() =>
+            window.matchMedia("(min-width: 1280px)").matches
+              ? setFiltersColumnOpen((open) => !open)
+              : setMobileFiltersOpen(true)
+          }
           isPending={isPending}
         />
 
@@ -668,7 +675,23 @@ export default function RecordsPage() {
           )}
       </div>
 
-      {/* Filters bottom sheet / drawer */}
+      {filtersColumnOpen && (
+        <div className="hidden xl:block xl:sticky xl:top-6">
+          <FiltersSidebar
+            onCollapse={() => setFiltersColumnOpen(false)}
+            filters={filters}
+            setFilter={setFilter}
+            clearFilters={clearFilters}
+            states={filterOptions?.states ?? []}
+            districts={filterOptions?.districts ?? []}
+            zones={filterOptions?.zones ?? []}
+            years={filterOptions?.years ?? []}
+          />
+        </div>
+      )}
+      </div>
+
+      {/* Filters bottom sheet / drawer (narrow screens) */}
       <FiltersSheet
         isOpen={mobileFiltersOpen}
         onClose={() => setMobileFiltersOpen(false)}
