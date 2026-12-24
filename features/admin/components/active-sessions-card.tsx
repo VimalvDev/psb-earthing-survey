@@ -4,6 +4,9 @@ import { FiMonitor, FiLoader, FiLogOut } from "react-icons/fi"
 import { useUserActivity, useRevokeSession, type UserActivity } from "@/features/admin/hooks"
 import { useState, useEffect } from "react"
 
+// The app pings every 60 seconds while open; two missed pings before showing someone offline
+const ONLINE_WINDOW_MS = 2 * 60 * 1000
+
 function timeAgo(iso: string | null) {
   if (!iso) return "—"
   const diffMs = Date.now() - new Date(iso).getTime()
@@ -22,7 +25,7 @@ export function ActiveSessionsCard() {
 
   const onlineCount = users?.filter((u) => {
     const lastSeen = u.last_seen_at ? new Date(u.last_seen_at).getTime() : 0
-    return lastSeen > 0 && Date.now() - lastSeen < 30000
+    return lastSeen > 0 && Date.now() - lastSeen < ONLINE_WINDOW_MS
   }).length ?? 0
 
   return (
@@ -83,7 +86,7 @@ function UserRowItem({
   const displaySubtitle = user.email || (user.role ? `Role: ${user.role}` : "No email")
 
   const lastSeenDate = user.last_seen_at ? new Date(user.last_seen_at).getTime() : 0
-  const isOnline = lastSeenDate > 0 && Date.now() - lastSeenDate < 30000
+  const isOnline = lastSeenDate > 0 && Date.now() - lastSeenDate < ONLINE_WINDOW_MS
   
   return (
     <tr className="border-b border-gray-100 last:border-0 hover:bg-gray-50/60 transition-colors group">

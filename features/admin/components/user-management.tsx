@@ -1,5 +1,6 @@
 "use client"
 
+import { Presence } from "@/components/app/presence"
 import { useState, useMemo } from "react"
 import { FiSearch, FiMoreVertical, FiKey, FiTrash2, FiX, FiCheck, FiLoader, FiUserPlus, FiFilter, FiCalendar } from "react-icons/fi"
 import { Engineer, Role, useUpdateRole, useDeleteUser, useUpdateAllowedYears, useCreateUser } from "@/features/admin/hooks"
@@ -237,7 +238,7 @@ export function YearAccessEditor({
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 sm:p-4 transition-all duration-300">
-      <div className="bg-white rounded-t-2xl sm:rounded-xl p-5 max-w-sm w-full max-h-[90vh] flex flex-col opacity-0 animate-[fadeInUp_0.2s_ease-out_both] shadow-xl">
+      <div className="bg-white rounded-t-2xl sm:rounded-xl p-5 max-w-sm w-full max-h-[90vh] flex flex-col motion-lift shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-semibold text-gray-900 text-[15px]">Report Year Access</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1.5 rounded-md hover:bg-gray-100 transition-colors">
@@ -405,7 +406,7 @@ export function CreateUserModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 sm:p-4 transition-all duration-300">
-      <div className="bg-white rounded-t-2xl sm:rounded-xl p-5 sm:p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto opacity-0 animate-[fadeInUp_0.2s_ease-out_both] shadow-xl">
+      <div className="bg-white rounded-t-2xl sm:rounded-xl p-5 sm:p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto motion-lift shadow-xl">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <FiUserPlus size={16} className="text-[#027D3F]" />
@@ -746,10 +747,10 @@ function MobileUserCard({
               <FiMoreVertical size={16} />
             </button>
             
-            {showMenu && (
+            <Presence>{showMenu && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
-                <div className="absolute right-0 mt-1 w-44 bg-white border border-gray-200 rounded-md z-20 py-1 overflow-hidden opacity-0 animate-[fadeInUp_0.1s_ease-out_both]">
+                <div className="absolute right-0 mt-1 w-44 bg-white border border-gray-200 rounded-md z-20 py-1 overflow-hidden motion-lift">
                   <button
                     onClick={() => { setShowMenu(false); onSetPassword() }}
                     className="w-full text-left px-4 py-2 text-[13px] font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2"
@@ -770,7 +771,7 @@ function MobileUserCard({
                   </button>
                 </div>
               </>
-            )}
+            )}</Presence>
           </div>
         </div>
       </div>

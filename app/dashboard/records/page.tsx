@@ -1,6 +1,8 @@
 "use client"
 
+import { Presence } from "@/components/app/presence"
 import { useEffect, useMemo, useState } from "react"
+import { TabIndicator } from "@/components/app/tab-indicator"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import {
@@ -405,12 +407,13 @@ export default function RecordsPage() {
       </div>
 
       {/* Report type tabs */}
-      <div className="flex items-center gap-1 border-b border-gray-200">
+      <div className="relative flex items-center gap-1 border-b border-gray-200">
         {(Object.keys(REPORT_TYPE_LABELS) as ReportType[]).map(
           (cat) => (
             <button
               key={cat}
               type="button"
+              data-tab-active={filters.category === cat}
               onClick={() => {
                 setFilter("category", cat)
                 if (selectionMode && !includeAllCategories) {
@@ -425,12 +428,10 @@ export default function RecordsPage() {
               }`}
             >
               {REPORT_TYPE_LABELS[cat]}
-              {filters.category === cat && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#027D3F] rounded-full" />
-              )}
             </button>
           )
         )}
+        <TabIndicator activeKey={filters.category} />
       </div>
 
       {/* Main layout, with the filters column beside it on wide screens */}
@@ -616,7 +617,7 @@ export default function RecordsPage() {
       />
 
       {/* Admin Bulk Delete Confirmation Modal */}
-      {isAdmin && (
+<Presence>      {isAdmin && deleteModalOpen && (
         <BulkDeleteConfirmModal
           isOpen={deleteModalOpen}
           selectedRecords={selectedRecords}
@@ -628,7 +629,7 @@ export default function RecordsPage() {
           }}
           onConfirmDelete={handleConfirmBulkDelete}
         />
-      )}
+      )}</Presence>
     </div>
   )
 }

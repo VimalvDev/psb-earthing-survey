@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import type { DashboardStats } from "@/features/dashboard/stats"
-import { C, CardHead, fmt, istToday } from "@/features/dashboard/components/overview-cards"
+import { C, CardHead, fmt, istToday, useGrowOnce } from "@/features/dashboard/components/overview-cards"
 
 const weekday = (ymd: string, style: "short" | "long") =>
   new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: style, timeZone: "UTC" })
@@ -12,6 +12,7 @@ const dayMonth = (ymd: string) =>
 /** Reports uploaded on each day of the current week, Monday to Sunday. */
 export function WeeklyChart({ s }: { s: DashboardStats }) {
   const [active, setActive] = useState<number | null>(null)
+  const grow = useGrowOnce()
   const today = istToday()
   const total = s.days.reduce((sum, d) => sum + d.count, 0)
   // Headroom so the count above the tallest bar is never cut off
@@ -48,7 +49,7 @@ export function WeeklyChart({ s }: { s: DashboardStats }) {
               {!future && <span aria-hidden className="mb-1">{fmt(d.count)}</span>}
               <i
                 aria-hidden
-                className={`block w-full max-w-10 rounded-t transition-colors ${
+                className={`block w-full max-w-10 rounded-t transition-colors ${grow ? "motion-grow-y" : ""} ${
                   d.date === today ? "bg-[#027D3F]/45" : "bg-[#027D3F] group-hover:bg-[#02612f]"
                 }`}
                 style={{ height: `${(d.count / top) * 100}%` }}

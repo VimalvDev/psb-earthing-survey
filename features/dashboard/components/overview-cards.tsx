@@ -1,10 +1,20 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import type { DashboardStats, StateRow } from "@/features/dashboard/stats"
 import { stateSlug } from "@/features/dashboard/use-dashboard"
+
+// Dashboard bars grow in once per visit to the app; coming back to the dashboard shows them at once
+let barsGrown = false
+export function useGrowOnce() {
+  const [grow] = useState(() => !barsGrown)
+  useEffect(() => {
+    barsGrown = true
+  }, [])
+  return grow
+}
 
 // The app's own look (Summary, Records): gray text, #027D3F, rounded-xl cards with a ruled header
 export const C = {
@@ -36,6 +46,7 @@ export function CardHead({ title, sub, aside }: { title: string; sub?: string; a
 
 export function ProgressSection({ s }: { s: DashboardStats }) {
   const percent = (s.done / s.total) * 100
+  const grow = useGrowOnce()
   const facts: [string, string][] = [
     [fmt(s.today), "uploaded today"],
     s.daysLeft < 0
@@ -51,7 +62,7 @@ export function ProgressSection({ s }: { s: DashboardStats }) {
         <span className="text-xl font-semibold text-gray-400"> / {fmt(s.total)}</span>
       </p>
       <div className="mt-4 mb-3 h-2 overflow-hidden rounded-full bg-[#027D3F]/10" aria-hidden>
-        <div className="h-full rounded-full bg-[#027D3F]" style={{ width: `${percent}%` }} />
+        <div className={`h-full rounded-full bg-[#027D3F] ${grow ? "motion-grow-x" : ""}`} style={{ width: `${percent}%` }} />
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-gray-500">
         <span className="inline-flex items-center gap-1.5">
@@ -77,6 +88,7 @@ export function ProgressSection({ s }: { s: DashboardStats }) {
 
 export function StatesSection({ states, type, year }: { states: StateRow[]; type: string; year: string }) {
   const [all, setAll] = useState(false)
+  const grow = useGrowOnce()
   const router = useRouter()
   const href = (key: string) => `/dashboard/overview/states/${stateSlug(key)}?type=${type}&year=${year}`
   const shown = all ? states : states.slice(0, 10)
@@ -120,7 +132,7 @@ export function StatesSection({ states, type, year }: { states: StateRow[]; type
                   <td>
                     <div className="flex items-center gap-3">
                       <div className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-[#027D3F]/10">
-                        <div className="h-full rounded-full bg-[#027D3F]" style={{ width: `${pct}%` }} />
+                        <div className={`h-full rounded-full bg-[#027D3F] ${grow ? "motion-grow-x" : ""}`} style={{ width: `${pct}%` }} />
                       </div>
                       <span className="w-10 text-right text-gray-500 tabular-nums max-sm:hidden">{Math.round(pct)}%</span>
                     </div>

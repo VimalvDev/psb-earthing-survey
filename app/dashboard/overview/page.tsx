@@ -1,6 +1,7 @@
 "use client"
 
 import { use, useRef, useState } from "react"
+import { TabIndicator } from "@/components/app/tab-indicator"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { FiList, FiPlus } from "react-icons/fi"
@@ -101,21 +102,22 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
           </div>
         </div>
 
-        <div role="group" aria-label="Report type" className="flex items-center gap-1 border-b border-gray-200">
+        <div role="group" aria-label="Report type" className="relative flex items-center gap-1 border-b border-gray-200">
           {(Object.keys(REPORT_TYPE_LABELS) as ReportType[]).map((key) => (
             <button
               key={key}
               type="button"
               aria-pressed={type === key}
+              data-tab-active={type === key}
               onClick={() => go({ type: key })}
               className={`relative rounded-t-lg px-4 py-2.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#027D3F] ${
                 type === key ? "text-[#027D3F]" : "text-gray-400 hover:text-gray-600"
               }`}
             >
               {REPORT_TYPE_LABELS[key]}
-              {type === key && <span className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-[#027D3F]" />}
             </button>
           ))}
+          <TabIndicator activeKey={type} />
         </div>
 
         {d && (d.pending > 0 || type === "amc") && (
@@ -158,7 +160,8 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
+        // Keyed by tab so switching AMC / New Implementation fades the new content in
+        <div key={d.type} className="motion-fade flex flex-col gap-4">
           <div className="grid gap-4 lg:grid-cols-2">
             <ProgressSection s={d} />
             <WeeklyChart s={d} />

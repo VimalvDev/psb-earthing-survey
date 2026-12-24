@@ -62,13 +62,16 @@ function NavLink({
 }: {
   item: NavItem
   isActive: boolean
-  onNavigate?: () => void
+  onNavigate?: (href: string) => void
 }) {
   const Icon = item.icon
   return (
     <Link
       href={item.href}
-      onClick={onNavigate}
+      onClick={(e) => {
+        // A plain click highlights at once; a new-tab click leaves this page as it is
+        if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) onNavigate?.(item.href)
+      }}
       aria-current={isActive ? "page" : undefined}
       className={navRowClass(isActive)}
     >
@@ -143,7 +146,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const secondaryNavItems = isAdmin ? [ADMIN_NAV_ITEM, SETTINGS_NAV_ITEM] : [SETTINGS_NAV_ITEM]
 
   // Same nav for the desktop sidebar and the mobile sheet
+  // The clicked item lights up before the next page arrives; once the URL changes it follows the URL again
+  const [clickedHref, setClickedHref] = useState<string | null>(null)
+  const [shownPath, setShownPath] = useState(pathname)
+  if (shownPath !== pathname) {
+    setShownPath(pathname)
+    setClickedHref(null)
+  }
+  const isCurrent = (href: string, exact: boolean) =>
+    clickedHref ? clickedHref === href : exact ? pathname === href || pathname.startsWith(href + "/") : pathname.startsWith(href)
+
   const renderNav = (onNavigate?: () => void) => {
+    const navigate = (href: string) => {
+      if (!isCurrent(href, false)) setClickedHref(href)
+      onNavigate?.()
+    }
     return (
       <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-6">
         <NavGroup label="Main">
@@ -151,8 +168,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <NavLink
               key={item.href}
               item={item}
-              isActive={pathname.startsWith(item.href)}
-              onNavigate={onNavigate}
+              isActive={isCurrent(item.href, false)}
+              onNavigate={navigate}
             />
           ))}
         </NavGroup>
@@ -161,8 +178,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <NavLink
               key={item.href}
               item={item}
-              isActive={pathname === item.href || pathname.startsWith(item.href + "/")}
-              onNavigate={onNavigate}
+              isActive={isCurrent(item.href, true)}
+              onNavigate={navigate}
             />
           ))}
           {canInstall && (

@@ -11,7 +11,6 @@ import {
   FiExternalLink,
 } from "react-icons/fi";
 import { Flag } from "lucide-react";
-import { motion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { surveyDetailQuery } from "@/features/records/queries";
 import {
@@ -33,7 +32,6 @@ interface RecordCardProps {
 
 export function RecordCard({
   record,
-  index,
   selectionMode = false,
   isSelected = false,
   selectionRank,
@@ -197,15 +195,8 @@ export function RecordCard({
   );
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{
-        duration: 0.2,
-        delay: Math.min(index, 10) * 0.03,
-        ease: "easeOut",
-      }}
-    >
+    // Fades in at once (no stagger), so no card waits on the ones above it
+    <div className="motion-fade">
       {selectionMode ? (
         <div
           role="button"
@@ -233,6 +224,6 @@ export function RecordCard({
           {innerContent}
         </Link>
       )}
-    </motion.div>
+    </div>
   );
 }

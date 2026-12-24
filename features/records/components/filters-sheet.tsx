@@ -61,9 +61,8 @@ export function FiltersSheet({
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          animate={{ opacity: 1, transition: { duration: 0.18 } }}
+          exit={{ opacity: 0, transition: { duration: 0.12 } }}
           className="absolute inset-0 bg-black/20 backdrop-blur-[2px]"
           onClick={onClose}
           aria-hidden="true"
@@ -76,9 +75,8 @@ export function FiltersSheet({
           aria-modal="true"
           aria-label="More filters"
           initial={{ y: "100%", x: 0 }}
-          animate={{ y: 0, x: 0 }}
-          exit={{ y: "100%", x: 0 }}
-          transition={{ type: "tween", ease: "easeOut", duration: 0.25 }}
+          animate={{ y: 0, x: 0, transition: { type: "tween", ease: "easeOut", duration: 0.18 } }}
+          exit={{ y: "100%", x: 0, transition: { type: "tween", ease: "easeIn", duration: 0.12 } }}
           className="relative flex w-full flex-col bg-white border-l border-gray-200 rounded-t-3xl sm:rounded-t-none sm:rounded-l-2xl sm:w-[400px] sm:h-full overflow-hidden"
           style={{ 
             maxHeight: typeof window !== 'undefined' && window.innerWidth >= 640 ? "100dvh" : "85dvh",

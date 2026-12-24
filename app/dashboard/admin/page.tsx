@@ -1,5 +1,6 @@
 "use client";
 
+import { Presence } from "@/components/app/presence"
 import { useMemo, useState } from "react";
 import { ActiveSessionsCard } from "@/features/admin/components/active-sessions-card";
 import {
@@ -137,23 +138,23 @@ function AdminDashboard() {
       </div>
 
       {/* Modals */}
-      {showCreateUser && (
+      <Presence>{showCreateUser && (
         <CreateUserModal onClose={() => setShowCreateUser(false)} />
-      )}
+      )}</Presence>
       
-      {yearsTarget && (
+      <Presence>{yearsTarget && (
         <YearAccessEditor
           user={yearsTarget}
           onClose={() => setYearsTarget(null)}
         />
-      )}
+      )}</Presence>
 
-      {passwordTarget && (
+      <Presence>{passwordTarget && (
         <SetPasswordModal
           user={passwordTarget}
           onClose={() => setPasswordTarget(null)}
         />
-      )}
+      )}</Presence>
       
     </div>
   );
@@ -201,7 +202,7 @@ function SetPasswordModal({
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 sm:p-4 transition-all duration-300">
-      <div className="bg-white rounded-t-2xl sm:rounded-xl p-6 w-full max-w-sm animate-[fadeInUp_0.2s_ease-out_both] shadow-xl">
+      <div className="bg-white rounded-t-2xl sm:rounded-xl p-6 w-full max-w-sm motion-lift shadow-xl">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <FiKey size={18} className="text-[#027D3F]" />

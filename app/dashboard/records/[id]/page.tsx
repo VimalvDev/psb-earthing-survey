@@ -1,5 +1,6 @@
 "use client";
 
+import { Presence } from "@/components/app/presence"
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -196,26 +197,9 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 
 // ── Staggered section reveal ───────────────────────────────────────────────
 
-function StaggerSection({
-  children,
-  index,
-}: {
-  children: React.ReactNode;
-  index: number;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{
-        duration: 0.45,
-        delay: index * 0.1,
-        ease: [0.25, 0.1, 0.25, 1],
-      }}
-    >
-      {children}
-    </motion.div>
-  );
+// Every section fades in together at once; a per-section delay held the lower ones back
+function StaggerSection({ children }: { children: React.ReactNode; index: number }) {
+  return <div className="motion-fade">{children}</div>;
 }
 
 function Field({ label, value }: { label: string; value: string }) {
@@ -247,6 +231,7 @@ export default function RecordDetailPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [downloadingPhoto, setDownloadingPhoto] = useState(false);
 
   // ── Fetch user ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1074,7 +1059,7 @@ export default function RecordDetailPage() {
         </div>
       </div>
 
-      {previewImage && (
+      <Presence>{previewImage && (
         <div
           className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4 sm:p-8 print:hidden"
           onClick={() => setPreviewImage(null)}
@@ -1082,8 +1067,12 @@ export default function RecordDetailPage() {
           {/* Top Actions */}
           <div className="absolute top-4 right-4 sm:top-6 sm:right-6 flex items-center gap-3 z-[60]">
             <button
+              disabled={downloadingPhoto}
+              aria-busy={downloadingPhoto}
               onClick={async (e) => {
                 e.stopPropagation();
+                if (!previewImage) return;
+                setDownloadingPhoto(true);
                 try {
                   const res = await fetch(previewImage);
                   const blob = await res.blob();
@@ -1098,12 +1087,14 @@ export default function RecordDetailPage() {
                 } catch (err) {
                   // Fallback if CORS blocks the fetch
                   window.open(previewImage, "_blank");
+                } finally {
+                  setDownloadingPhoto(false);
                 }
               }}
               className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center text-white transition-colors backdrop-blur-md"
               title="Download Image"
             >
-              <FiDownload size={18} />
+              {downloadingPhoto ? <FiLoader size={18} className="animate-spin" /> : <FiDownload size={18} />}
             </button>
             <button
               onClick={(e) => {
@@ -1124,7 +1115,7 @@ export default function RecordDetailPage() {
             className="max-w-full max-h-full object-contain rounded-lg border border-gray-100"
           />
         </div>
-      )}
+      )}</Presence>
     </>
   );
 }

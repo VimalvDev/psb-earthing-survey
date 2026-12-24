@@ -1,5 +1,6 @@
 "use client";
 
+import { Presence } from "@/components/app/presence"
 import { useState, useEffect } from "react";
 import { FiDownload, FiEdit3, FiLoader } from "react-icons/fi";
 import dynamic from "next/dynamic";
@@ -295,9 +296,9 @@ export function ExportControls({ year }: ExportControlsProps) {
         </button>
       </div>
       
-      {isEditing && (
+      <Presence>{isEditing && (
         <EditScheduleModal year={year} onClose={() => setIsEditing(false)} />
-      )}
+      )}</Presence>
     </>
   )
 }

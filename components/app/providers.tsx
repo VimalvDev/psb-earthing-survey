@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
+import { MotionConfig } from "framer-motion"
 import { createClient } from "@/lib/supabase/client"
 import { Heartbeat } from "@/components/app/heartbeat"
 import { PwaProvider } from "@/components/app/pwa-provider"
@@ -22,7 +23,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <PwaProvider>
         <ClearCacheOnUserChange />
         <Heartbeat />
-        {children}
+        {/* framer-motion drops movement (keeps fades) for people who ask for reduced motion */}
+        <MotionConfig reducedMotion="user">{children}</MotionConfig>
       </PwaProvider>
     </QueryClientProvider>
   )

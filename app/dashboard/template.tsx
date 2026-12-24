@@ -1,16 +1,5 @@
-"use client"
-
-import { motion } from "framer-motion"
-
+// A template remounts on every navigation, so each page's content fades in and rises 6px
+// (180ms, CSS only). It sits inside <main>, so the sidebar never moves.
 export default function Template({ children }: { children: React.ReactNode }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.15, ease: "easeOut" }}
-      className="flex-1 min-w-0"
-    >
-      {children}
-    </motion.div>
-  )
+  return <div className="motion-page flex-1 min-w-0">{children}</div>
 }

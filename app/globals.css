@@ -164,3 +164,87 @@
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
 }
+
+/* ── App motion ───────────────────────────────────────────────────────────
+   Quiet and quick: opacity and transform only. Content is never held back: every animation
+   starts the moment the element mounts, and nothing waits for one to finish.
+   With prefers-reduced-motion the movement is removed and only short fades remain. */
+@theme inline {
+  /* Hover and press feedback: plain `transition` / `transition-colors` utilities use 120ms */
+  --default-transition-duration: 120ms;
+}
+
+@keyframes app-fade-in {
+  from { opacity: 0; }
+}
+@keyframes app-rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes app-lift {
+  from { transform: translateY(8px); }
+}
+@keyframes app-grow-x {
+  from { transform: scaleX(0); }
+}
+@keyframes app-grow-y {
+  from { transform: scaleY(0); }
+}
+
+/* Page change: the content (not the sidebar) fades in and moves up 6px */
+.motion-page {
+  animation: app-rise-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Dialog and menu panels rise into place while <Presence> fades them in */
+.motion-lift {
+  animation: app-lift 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Tab content and skeleton → content swaps */
+.motion-fade {
+  animation: app-fade-in 150ms ease-out;
+}
+/* Dashboard bars, first load only (the component decides when to add these) */
+.motion-grow-x {
+  transform-origin: left center;
+  animation: app-grow-x 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.motion-grow-y {
+  transform-origin: center bottom;
+  animation: app-grow-y 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Sliding tab underline: moved with transform only (see components/app/tab-indicator.tsx) */
+.motion-tab-indicator {
+  transform-origin: left center;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Press feedback on buttons. In the base layer so a component's own classes always win. */
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    button {
+      transition: scale 120ms ease-out;
+    }
+    button:not(:disabled):active {
+      scale: 0.98;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-page,
+  .motion-fade {
+    animation: app-fade-in 120ms ease-out;
+  }
+  .motion-lift,
+  .motion-grow-x,
+  .motion-grow-y {
+    animation: none;
+  }
+  .motion-tab-indicator {
+    transition: none;
+  }
+  /* Drawers and dialogs appear in place instead of sliding */
+  [data-slot="sheet-content"],
+  [data-slot="sheet-overlay"] {
+    transition-property: opacity;
+  }
+}

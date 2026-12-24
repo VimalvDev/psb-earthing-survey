@@ -1,6 +1,7 @@
 "use client"
 
 import { use, useRef, useState } from "react"
+import { TabIndicator } from "@/components/app/tab-indicator"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
@@ -83,7 +84,7 @@ export default function StatePage({
         </p>
       ) : (
         <>
-          <div role="group" aria-label="Show" className="flex items-center gap-1 border-b border-gray-200">
+          <div role="group" aria-label="Show" className="relative flex items-center gap-1 border-b border-gray-200">
             {(
               [
                 ["done", `Done ${fmt(row.done)}`],
@@ -94,15 +95,16 @@ export default function StatePage({
                 key={key}
                 type="button"
                 aria-pressed={view.tab === key}
+                data-tab-active={view.tab === key}
                 onClick={() => key !== view.tab && go({ tab: key, page: 1 })}
                 className={`relative rounded-t-lg px-4 py-2.5 text-[13px] font-semibold tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#027D3F] ${
                   view.tab === key ? "text-[#027D3F]" : "text-gray-400 hover:text-gray-600"
                 }`}
               >
                 {label}
-                {view.tab === key && <span className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-[#027D3F]" />}
               </button>
             ))}
+            <TabIndicator activeKey={view.tab} />
           </div>
           <StateList view={view} go={go} type={type} year={d.year} stateKey={stateKey} />
         </>
@@ -212,7 +214,7 @@ function StateList({
           {q ? "Nothing matches your search." : tab === "done" ? "No reports in this state yet." : "Nothing pending. Every branch in this state is done."}
         </p>
       ) : (
-        <div className={`flex flex-col gap-4 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`} aria-busy={isPlaceholderData}>
+        <div key={tab} className={`motion-fade flex flex-col gap-4 transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`} aria-busy={isPlaceholderData}>
           {tab === "done" ? (
             <div className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
               {(rows as SurveyRecord[]).map((record, i) => (

@@ -20,8 +20,8 @@ export function Heartbeat() {
     const startPinging = () => {
       if (!intervalRef.current) {
         checkAuthAndPing()
-        // Ping every 15 seconds while active
-        intervalRef.current = setInterval(checkAuthAndPing, 15000)
+        // Ping every 60 seconds while the tab is visible (Admin counts 2 minutes as online)
+        intervalRef.current = setInterval(checkAuthAndPing, 60_000)
       }
     }
 
