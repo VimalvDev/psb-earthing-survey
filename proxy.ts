@@ -42,7 +42,7 @@ export async function proxy(request: NextRequest) {
   // If user is already logged in and hits login page → redirect to dashboard
   if (user && pathname === "/login") {
     const dashboardUrl = request.nextUrl.clone()
-    dashboardUrl.pathname = "/dashboard/survey"
+    dashboardUrl.pathname = "/dashboard/overview"
     return NextResponse.redirect(dashboardUrl)
   }
 

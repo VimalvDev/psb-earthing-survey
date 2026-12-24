@@ -85,7 +85,7 @@ export async function PATCH(
   if (surveyUpdate.bic !== undefined && newBic !== String(current.bic ?? "").trim().toUpperCase()) {
     const { data: branchRow } = await admin
       .from("branches")
-      .select("id")
+      .select("id, report_type")
       .ilike("bic", newBic.replace(/[\\%_]/g, (c) => `\\${c}`))
       .maybeSingle()
     if (!newBic || !branchRow) {
@@ -95,6 +95,7 @@ export async function PATCH(
       )
     }
     surveyUpdate.branch_id = branchRow.id
+    surveyUpdate.report_type = branchRow.report_type
   }
 
   const { data, error } = await admin

@@ -62,7 +62,7 @@ export default function LoginPage() {
 
     // Session may have expired without a logout; never reuse a previous user's cached data
     queryClient.clear()
-    router.push("/dashboard/survey")
+    router.push("/dashboard/overview")
     router.refresh()
   }
 

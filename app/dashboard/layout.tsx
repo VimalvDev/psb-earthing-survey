@@ -8,6 +8,7 @@ import {
   ChartColumn,
   ClipboardList,
   Download,
+  LayoutDashboard,
   LogOut,
   Menu,
   Settings,
@@ -27,6 +28,7 @@ import { usePwaInstall } from "@/components/app/pwa-provider"
 type NavItem = { href: string; label: string; icon: LucideIcon }
 
 const MAIN_NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard/overview", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dashboard/survey", label: "Survey", icon: SquarePen },
   { href: "/dashboard/records", label: "Records", icon: ClipboardList },
   { href: "/dashboard/summary", label: "Summary", icon: ChartColumn },
@@ -137,7 +139,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isVisitor = user?.role === "visitor"
 
   const filteredMainNav = isVisitor
-    ? MAIN_NAV_ITEMS.filter(item => item.label !== "Survey")
+    ? MAIN_NAV_ITEMS.filter(item => item.label !== "Survey" && item.label !== "Dashboard")
     : MAIN_NAV_ITEMS
 
   const secondaryNavItems = isAdmin ? [ADMIN_NAV_ITEM, SETTINGS_NAV_ITEM] : [SETTINGS_NAV_ITEM]

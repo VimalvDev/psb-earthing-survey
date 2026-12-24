@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  // Resolve branch_id from master branches table using the submitted BIC
+  // Resolve branch_id and report_type from master branches table using the submitted BIC
   const submittedBic = String(restBody.bic ?? "").trim().toUpperCase()
   if (!submittedBic) {
     return NextResponse.json(
@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
 
   const { data: branchRow, error: branchError } = await adminClient
     .from("branches")
-    .select("id")
+    .select("id, report_type")
     .ilike("bic", submittedBic.replace(/[\\%_]/g, (c) => `\\${c}`))
     .single()
 
@@ -109,6 +109,7 @@ export async function POST(req: NextRequest) {
     status: "submitted",
     financial_year: financialYear,
     branch_id: branchRow.id,
+    report_type: branchRow.report_type,
   }
 
   const client = isAdmin ? adminClient : supabase;

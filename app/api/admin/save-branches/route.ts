@@ -19,6 +19,20 @@ export async function POST(request: Request) {
 
     const supabaseAdmin = createAdminClient();
 
+    // The AMC sheet can't see New Implementation branches, so it must not overwrite one by code
+    const { data: taken, error: takenError } = await supabaseAdmin
+      .from("branches")
+      .select("bic")
+      .eq("report_type", "installation")
+      .in("bic", branches.map((b) => b.bic));
+    if (takenError) return NextResponse.json({ error: takenError.message }, { status: 500 });
+    if (taken.length > 0) {
+      return NextResponse.json(
+        { error: `Already in New Implementation: ${taken.map((b) => b.bic).join(", ")}` },
+        { status: 409 }
+      );
+    }
+
     // Upsert branches
     const { error: upsertError } = await supabaseAdmin
       .from("branches")

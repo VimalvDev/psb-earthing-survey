@@ -181,7 +181,7 @@ export function RangeSelectorPanel({
               <option value="current">
                 Current tab ({REPORT_TYPE_LABELS[filters.category]})
               </option>
-              <option value="all">All reports (AMC + Installation)</option>
+              <option value="all">All reports (AMC + New Implementation)</option>
             </select>
           </div>
 

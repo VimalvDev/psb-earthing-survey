@@ -33,7 +33,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
         let branchesData: any[] = [];
         let fromB = 0;
         while (true) {
-          const { data: bData, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, branch_name").order("bic", { ascending: true }).range(fromB, fromB + 999);
+          const { data: bData, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, branch_name").eq("report_type", "amc").order("bic", { ascending: true }).range(fromB, fromB + 999);
           if (error) {
             console.error("Failed to fetch branches:", error);
             throw new Error("Failed to load branches from database.");

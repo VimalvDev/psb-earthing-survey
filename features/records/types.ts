@@ -73,7 +73,7 @@ export const DEFAULT_FILTERS: Filters = {
 
 export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
   amc: "AMC Reports",
-  installation: "Installation Report",
+  installation: "New Implementation",
 }
 
 export const ITEMS_PER_PAGE = 10

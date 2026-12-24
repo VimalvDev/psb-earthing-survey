@@ -10,12 +10,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CircleAlert, Loader2, Minus, Plus, TriangleAlert } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { LockedInput } from "@/components/ui/locked-input";
 import { FormSection, Field, CodeTag } from "@/features/survey/components/form-section";
 import { SURVEY_TYPES } from "@/features/survey/survey-types";
 import { createClient } from "@/lib/supabase/client";
+import { formatDate, REPORT_TYPE_LABELS, ReportType } from "@/features/records/types";
 import { formatVisitDateInput } from "@/lib/visit-date";
 
 interface BranchData {
@@ -25,6 +27,9 @@ interface BranchData {
   district: string;
   state: string;
   address: string;
+  report_type: ReportType;
+  po_no: string | null;
+  po_date: string | null;
 }
 
 interface BranchDetailsSectionProps {
@@ -36,6 +41,7 @@ interface BranchDetailsSectionProps {
 
 export function BranchDetailsSection({ onChange, values, currentSurveyId }: BranchDetailsSectionProps) {
   const [existingSurveys, setExistingSurveys] = useState<any[]>([]);
+  const [branch, setBranch] = useState<BranchData | null>(null);
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [showSecondPhone, setShowSecondPhone] = useState(!!values.phone_no_alt);
@@ -49,6 +55,7 @@ export function BranchDetailsSection({ onChange, values, currentSurveyId }: Bran
       latestLookupRef.current++; // cancel any in-flight lookup for a longer code
       setLoading(false);
       setExistingSurveys([]);
+      setBranch(null);
       return;
     }
     // Only the newest lookup may update the form; slower earlier responses are dropped
@@ -62,7 +69,7 @@ export function BranchDetailsSection({ onChange, values, currentSurveyId }: Bran
     // Fetch branch info — only the fields this component needs
     const { data, error } = await supabase
       .from("branches")
-      .select("bic, branch_name, zone, district, state, address")
+      .select("bic, branch_name, zone, district, state, address, report_type, po_no, po_date")
       .ilike("bic", pattern)
       .single();
 
@@ -78,6 +85,7 @@ export function BranchDetailsSection({ onChange, values, currentSurveyId }: Bran
     setExistingSurveys((surveysData ?? []).filter((s) => s.id !== currentSurveyId));
 
     setLoading(false);
+    setBranch(data as BranchData | null);
 
     if (error || !data) {
       setNotFound(true);
@@ -132,6 +140,17 @@ export function BranchDetailsSection({ onChange, values, currentSurveyId }: Bran
               <p className="flex items-center gap-2 text-sm text-destructive">
                 <CircleAlert className="size-4 shrink-0" strokeWidth={1.5} />
                 Branch code not found in the branch master
+              </p>
+            )}
+            {branch && (
+              <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Badge>{REPORT_TYPE_LABELS[branch.report_type]}</Badge>
+                {branch.report_type === "installation" && (
+                  <>
+                    <span className="whitespace-nowrap">PO no: {branch.po_no || "—"}</span>
+                    <span className="whitespace-nowrap">PO date: {formatDate(branch.po_date)}</span>
+                  </>
+                )}
               </p>
             )}
             {existingSurveys.length > 0 && (

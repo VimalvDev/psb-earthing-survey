@@ -208,7 +208,7 @@ export function ExportControls({ year }: ExportControlsProps) {
       let branchesData: any[] = []
       let fromB = 0
       while (true) {
-        const { data, error } = await supabase.from("branches").select("id, bic, address, state, district, zone").order("bic", { ascending: true }).range(fromB, fromB + 999)
+        const { data, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, report_type").order("bic", { ascending: true }).range(fromB, fromB + 999)
         if (error) throw error
         branchesData = branchesData.concat(data || [])
         if (!data || data.length < 1000) break
@@ -221,7 +221,6 @@ export function ExportControls({ year }: ExportControlsProps) {
         const { data, error } = await supabase.from("surveys")
           .select("id, branch_id, visit_date, survey_type")
           .eq("financial_year", year)
-          .eq("report_type", "amc")
           .order("id", { ascending: true })
           .range(fromS, fromS + 999)
         if (error) throw error
@@ -230,21 +229,21 @@ export function ExportControls({ year }: ExportControlsProps) {
         fromS += 1000
       }
 
-      // One AMC report per branch and year (enforced by a unique index)
+      // One report per branch and year (enforced by a unique index)
       const surveyByBranchId = new Map(surveysData.map(s => [s.branch_id, s]))
 
       const exportRows = branchesData.map(b => {
         const survey = surveyByBranchId.get(b.id)
         return {
-          bic: b.bic, address: b.address, state: b.state, district: b.district, zone: b.zone,
+          report_type: b.report_type, bic: b.bic, address: b.address, state: b.state, district: b.district, zone: b.zone,
           visit_date: survey?.visit_date, spd: "yes", earthing: "yes",
           status: survey ? "yes" : "no",
           survey_type: survey?.survey_type,
         }
       })
 
-      // Surveyed branches first, then by branch code
-      exportRows.sort((a, b) => b.status.localeCompare(a.status) || String(a.bic || "").localeCompare(String(b.bic || "")))
+      // AMC on top, New Implementation below; in each, surveyed branches first, then by branch code
+      exportRows.sort((a, b) => a.report_type.localeCompare(b.report_type) || b.status.localeCompare(a.status) || String(a.bic || "").localeCompare(String(b.bic || "")))
 
       exportExcel(exportRows, year)
     } catch (err) {

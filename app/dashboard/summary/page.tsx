@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { StateWiseSummary } from "@/features/summary/components/state-wise-summary";
-import { CoverageMetrics } from "@/features/summary/components/coverage-metrics";
 import {
   FiAlertTriangle,
   FiCheckCircle,
@@ -76,11 +75,6 @@ export default function SummaryPage() {
 
   const recentRecords = pageData?.records.slice(0, 5) ?? [];
 
-  const canSeeSummaryHeader =
-    user?.role === "admin" ||
-    user?.role === "engineer" ||
-    user?.role === "manager";
-
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-8">
@@ -142,15 +136,11 @@ export default function SummaryPage() {
           ))}
         </div>
 
-        {/* Export and coverage measure the AMC branch list, so they only apply to AMC reports */}
+        {/* The Excel covers both lists; the edit sheet and report images are AMC only */}
         {activeCategory === "amc" && effectiveYear && (
           <div className="flex justify-end">
             <ExportControls year={effectiveYear} />
           </div>
-        )}
-
-        {activeCategory === "amc" && canSeeSummaryHeader && (
-          <CoverageMetrics year={effectiveYear} />
         )}
       </div>
 
