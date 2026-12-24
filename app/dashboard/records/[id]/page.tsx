@@ -471,7 +471,7 @@ export default function RecordDetailPage() {
         <div className="max-w-6xl" key={surveyId}>
           {/* Top bar — screen only */}
           <StaggerSection index={0}>
-          <div className="flex items-center justify-between mb-3 print:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 print:hidden">
             <button
               onClick={() => router.back()}
               className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-[#027D3F] transition-colors group"
@@ -479,7 +479,7 @@ export default function RecordDetailPage() {
               <FiArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
               Back
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <AnimatePresence mode="popLayout">
                 {canEditRecord && !editing && (
                   <motion.button
@@ -645,20 +645,20 @@ export default function RecordDetailPage() {
                 </div>
 
                 {/* RIGHT: Status & Report ID */}
-                <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-3 sm:gap-2 shrink-0 pt-2 sm:pt-0 border-t border-white/10 sm:border-0 mt-2 sm:mt-0">
+                <div className="flex flex-wrap sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-3 sm:gap-2 shrink-0 pt-2 sm:pt-0 border-t border-white/10 sm:border-0 mt-2 sm:mt-0">
                   <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-white/20 backdrop-blur-md border border-white/30">
                     <div className="text-white scale-90 sm:scale-100">
                       {overallCfg.icon}
                     </div>
-                    <span className="text-[11px] sm:text-sm font-bold text-white">
+                    <span className="text-[11px] sm:text-sm font-bold text-white whitespace-nowrap">
                       Overall: {overallStatus || "—"}
                     </span>
                   </div>
                   <div className="flex gap-2">
-                    <span className="text-[10px] sm:text-xs text-white/80 font-mono font-medium bg-black/20 px-2 py-1 rounded">
+                    <span className="text-[10px] sm:text-xs text-white/80 font-mono font-medium bg-black/20 px-2 py-1 rounded whitespace-nowrap">
                       {r.survey_id}
                     </span>
-                    <span className="text-[10px] sm:text-xs text-white/90 font-medium bg-black/20 px-2 py-1 rounded uppercase tracking-wider">
+                    <span className="text-[10px] sm:text-xs text-white/90 font-medium bg-black/20 px-2 py-1 rounded uppercase tracking-wider whitespace-nowrap">
                       {SURVEY_TYPES[r.survey_type ?? ""] ?? r.survey_type ?? "SURVEY"}
                     </span>
                   </div>

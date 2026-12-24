@@ -255,8 +255,10 @@ export function ExportControls({ year }: ExportControlsProps) {
   }
 
   return (
-    <>
-      <div className="flex gap-2 items-center flex-wrap">
+    // One element: the sheet's wrapper must not become an extra item in the parent row (the buttons jumped)
+    <div>
+      {/* Phones: full-width stacked buttons, like the dashboard header; wider screens: one row */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         {user?.role !== "visitor" && (
           <button
             onClick={() => setIsEditing(true)}
@@ -289,6 +291,6 @@ export function ExportControls({ year }: ExportControlsProps) {
       <Presence>{isEditing && (
         <EditScheduleModal year={year} onClose={() => setIsEditing(false)} />
       )}</Presence>
-    </>
+    </div>
   )
 }

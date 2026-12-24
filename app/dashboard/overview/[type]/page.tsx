@@ -120,8 +120,9 @@ export default function BranchProgressPage({
                   <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-semibold">
                     <th>Branch code</th>
                     <th>Branch name</th>
-                    <th>District</th>
-                    <th>State</th>
+                    {/* Fewer columns on narrow screens, so Status stays in view without scrolling */}
+                    <th className="hidden xl:table-cell">District</th>
+                    <th className="hidden md:table-cell">State</th>
                     {isInstallation && (
                       <>
                         <th>PO no</th>
@@ -148,8 +149,8 @@ export default function BranchProgressPage({
                         )}
                       </td>
                       <td>{row.branch_name || "—"}</td>
-                      <td>{row.district || "—"}</td>
-                      <td>{row.state || "—"}</td>
+                      <td className="hidden xl:table-cell">{row.district || "—"}</td>
+                      <td className="hidden md:table-cell">{row.state || "—"}</td>
                       {isInstallation && (
                         <>
                           <td>{row.po_no || "—"}</td>

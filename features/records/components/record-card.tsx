@@ -48,7 +48,7 @@ export const RecordCard = memo(function RecordCard({
   const isRecordFlagged =
     record.overall_status === "Flagged" || record.overall_status === "Fail";
 
-  const rowClassName = `group relative flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 overflow-hidden border-b p-3 sm:py-3 sm:px-4 transition-colors duration-150 ${
+  const rowClassName = `group relative flex flex-col @3xl:flex-row @3xl:items-center gap-3 @3xl:gap-4 overflow-hidden border-b p-3 @3xl:py-3 @3xl:px-4 transition-colors duration-150 ${
     selectionMode && isSelected
       ? "border-[#B9DEC8] bg-[#E8F5EE]/70 hover:bg-[#E8F5EE]"
       : isRecordFlagged
@@ -57,10 +57,10 @@ export const RecordCard = memo(function RecordCard({
   }`;
 
   const innerContent = (
-    <div className="flex items-start sm:items-center gap-3 sm:gap-4 w-full">
+    <div className="flex items-start @3xl:items-center gap-3 @3xl:gap-4 w-full">
       {/* Selection checkbox (Admin selection mode only) */}
       {selectionMode && (
-        <div className="flex items-center gap-2 shrink-0 pt-1 sm:pt-0">
+        <div className="flex items-center gap-2 shrink-0 pt-1 @3xl:pt-0">
           <span
             role="checkbox"
             aria-checked={isSelected}
@@ -82,7 +82,7 @@ export const RecordCard = memo(function RecordCard({
 
       {/* Photo thumbnail */}
       <div
-        className={`w-12 h-12 sm:w-10 sm:h-10 shrink-0 rounded border flex items-center justify-center ${
+        className={`w-12 h-12 @3xl:w-10 @3xl:h-10 shrink-0 rounded border flex items-center justify-center ${
           hasPhoto
             ? isRecordFlagged
               ? "border-red-200"
@@ -113,9 +113,9 @@ export const RecordCard = memo(function RecordCard({
       </div>
 
       {/* Main content */}
-      <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
+      <div className="flex-1 min-w-0 flex flex-col @3xl:flex-row @3xl:items-center gap-2 @3xl:gap-6">
         {/* Primary Identifiers */}
-        <div className="min-w-0 flex flex-col sm:w-[240px] shrink-0">
+        <div className="min-w-0 flex flex-col @3xl:w-[240px] shrink-0">
           <div className="flex items-center gap-1.5">
             {isRecordFlagged && (
               <Flag size={12} className="text-red-500 fill-red-100 shrink-0" />
@@ -141,9 +141,9 @@ export const RecordCard = memo(function RecordCard({
         </div>
 
         {/* Meta details */}
-        <div className="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-1 text-[12px] text-gray-500">
+        <div className="flex-1 flex flex-wrap @3xl:flex-nowrap items-center gap-x-4 gap-y-1 text-[12px] text-gray-500">
           {(record.district || record.state) && (
-            <span className="flex items-center gap-1.5 truncate sm:w-[200px] shrink-0">
+            <span className="flex items-center gap-1.5 truncate @3xl:w-[200px] shrink-0">
               <FiMapPin size={12} className="text-gray-400 shrink-0" />
               <span className="truncate">
                 {[record.district, record.state].filter(Boolean).join(", ")}
@@ -172,7 +172,7 @@ export const RecordCard = memo(function RecordCard({
         </div>
 
         {/* Status badge + optional View link in selection mode */}
-        <div className="shrink-0 flex items-center justify-end gap-2 sm:w-[120px] mt-1 sm:mt-0">
+        <div className="shrink-0 flex items-center justify-end gap-2 @3xl:w-[120px] mt-1 @3xl:mt-0">
           {config && status && (
             <span
               className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${config.badge}`}
@@ -197,8 +197,9 @@ export const RecordCard = memo(function RecordCard({
   );
 
   return (
-    // Fades in at once (no stagger), so no card waits on the ones above it
-    <div className="motion-fade">
+    // Fades in at once (no stagger), so no card waits on the ones above it. A container: the card
+    // lays out by its own width (one row from 768px), not the screen's, so it fits beside the filters
+    <div className="motion-fade @container">
       {selectionMode ? (
         <div
           role="button"

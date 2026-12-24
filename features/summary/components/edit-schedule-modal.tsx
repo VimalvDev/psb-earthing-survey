@@ -348,27 +348,27 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-3xl w-full max-w-[95vw] lg:max-w-[1400px] h-[90vh] flex flex-col overflow-hidden border border-gray-100 motion-lift">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4">
+      <div className="bg-white rounded-2xl sm:rounded-3xl w-full max-w-[95vw] lg:max-w-[1400px] h-[96dvh] sm:h-[90vh] flex flex-col overflow-hidden border border-gray-100 motion-lift">
         
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">
+        <div className="relative flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-4 sm:px-6 py-4 border-b border-gray-100 bg-gray-50/50">
+          <div className="pr-10 lg:pr-0">
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900">
               Edit Excel Sheet (FY {year}) <span className="text-sm font-medium text-gray-500 ml-2">(Total: {data.length})</span>
             </h2>
             <p className="text-sm text-gray-500 mt-0.5">Edit visit dates, SPD, and Earthing status directly.</p>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 lg:gap-3">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="relative w-full sm:w-auto">
                 <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type="text"
                   placeholder="Search branches..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 pr-4 py-2 w-48 rounded-xl border border-gray-200 text-sm focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] outline-none"
+                  className="pl-9 pr-4 py-2 w-full sm:w-48 rounded-xl border border-gray-200 text-sm focus:border-[#027D3F] focus:ring-1 focus:ring-[#027D3F] outline-none"
                 />
               </div>
               <select
@@ -406,7 +406,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
             <button
               onClick={onClose}
               aria-label="Close"
-              className="p-2 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              className="absolute right-3 top-3 lg:static p-2 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
             >
               <FiX size={20} />
             </button>
@@ -414,19 +414,20 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-auto bg-gray-50 p-6">
+        <div className="flex-1 min-h-0 flex flex-col bg-gray-50 p-3 sm:p-6">
           {isLoading ? (
-            <div className="flex h-full items-center justify-center text-gray-400">
+            <div className="flex flex-1 items-center justify-center text-gray-400">
               <FiLoader size={24} className="animate-spin mr-2" /> Loading branches...
             </div>
           ) : (
-            <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-              <div className="max-h-[calc(85vh-140px)] overflow-y-auto">
-                <table className="w-full text-sm text-left">
+            <div className="flex-1 min-h-0 flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-auto">
+                {/* A minimum width so narrow screens scroll sideways instead of squashing every column */}
+                <table className="w-full min-w-[1300px] text-sm text-left">
                   <thead className="sticky top-0 bg-gray-100 z-10 text-xs uppercase text-gray-600 font-bold border-b border-gray-200">
                     <tr>
                       <th className="px-4 py-3 whitespace-nowrap">Branch Code</th>
-                      <th className="px-4 py-3 whitespace-nowrap">State</th>
+                      <th className="px-4 py-3 whitespace-nowrap min-w-[11rem]">State</th>
                       <th className="px-4 py-3 whitespace-nowrap">District</th>
                       <th className="px-4 py-3 whitespace-nowrap min-w-[200px]">Surveyor Name</th>
                       <th className="px-4 py-3 whitespace-nowrap">Visit Date</th>

@@ -571,7 +571,8 @@ export function UserTable({
   return (
     <>
       {/* Desktop Table */}
-      <div className="hidden md:block bg-white border border-gray-200 rounded-lg">
+      {/* The table needs ~1,000px beside the sidebar: cards below xl, so no column is cut off */}
+      <div className="hidden xl:block bg-white border border-gray-200 rounded-lg">
         <div className="overflow-x-auto overflow-y-visible">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -598,7 +599,7 @@ export function UserTable({
       </div>
 
       {/* Mobile List */}
-      <div className="md:hidden flex flex-col gap-3">
+      <div className="xl:hidden grid grid-cols-1 gap-3 md:grid-cols-2">
         {users.map((u) => (
           <MobileUserCard
             key={u.id}
@@ -714,23 +715,23 @@ function MobileUserCard({
 
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-4 relative">
-      <div className="flex justify-between items-start mb-4">
-        <div className="flex items-center gap-3">
+      <div className="flex justify-between items-start gap-2 mb-4">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded bg-white border border-gray-200 text-gray-600 font-bold flex items-center justify-center shrink-0 text-[13px]">
             {initials}
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="font-semibold text-gray-900 text-[14px] leading-tight">{user.name}</h3>
-            <p className="text-[12px] text-gray-500 mt-0.5">{user.email || "No email"}</p>
-            <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-gray-500">
-              <span className="font-mono">{user.emp_id}</span>
+            <p className="text-[12px] text-gray-500 mt-0.5 truncate">{user.email || "No email"}</p>
+            <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-gray-500 min-w-0">
+              <span className="font-mono whitespace-nowrap">{user.emp_id}</span>
               <span className="text-gray-300">•</span>
-              <span>{user.designation || "No Designation"}</span>
+              <span className="truncate">{user.designation || "No Designation"}</span>
             </div>
           </div>
         </div>
         
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onSetPassword}

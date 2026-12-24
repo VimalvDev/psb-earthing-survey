@@ -51,7 +51,8 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-8">
-        <div className="mb-2 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        {/* Title and buttons share a row only from xl: beside the sidebar, four buttons need the room */}
+        <div className="mb-2 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{heading}</h1>
             <p className="mt-0.5 text-[13px] text-gray-500">
@@ -69,7 +70,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
               </p>
             )}
           </div>
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
             {data && data.years.length > 1 ? (
               <select
                 aria-label="Financial year"
