@@ -118,18 +118,23 @@ export default function RecordsPage() {
   // ── Queries ────────────────────────────────────────────────────────────
   const pageKey = ["records", filters, sortBy, currentPage, user?.allowed_years]
 
-  const { data: pageData, isLoading, isError } = useQuery({
+  // Waits for the signed-in user so it never runs without their allowed_years. Cached pages
+  // show at once and refresh behind; pagePending keeps the skeleton up while the user loads
+  const { data: pageData, isPending: pagePending, isError } = useQuery({
     queryKey: pageKey,
+    enabled: !!user,
     queryFn: () =>
       fetchRecordsPage(supabase, filters, sortBy, currentPage, user?.allowed_years),
     staleTime: 60_000,
     placeholderData: (prev: any) => prev,
   })
+  const isLoading = pagePending && user !== null // no profile: nothing will load, show the empty list
 
-  const { data: filterOptions } = useQuery(filterOptionsQuery(filters.category, user?.allowed_years))
+  const { data: filterOptions } = useQuery(filterOptionsQuery(filters.category, user))
 
   // ── Prefetch next page ─────────────────────────────────────────────────
   useEffect(() => {
+    if (!user) return
     const total = pageData?.total ?? 0
     const totalPages = Math.ceil(total / ITEMS_PER_PAGE)
     if (currentPage < totalPages) {
@@ -151,7 +156,7 @@ export default function RecordsPage() {
           ),
       })
     }
-  }, [pageData, currentPage, filters, sortBy, user?.allowed_years, queryClient])
+  }, [pageData, currentPage, filters, sortBy, user, queryClient])
 
   // ── Selection Handlers (Admin only) ────────────────────────────────────
   function enterSelectionMode() {

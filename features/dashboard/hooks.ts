@@ -42,7 +42,7 @@ export function useProgressCounts(type: ReportType, year?: string) {
 
   return useQuery({
     queryKey: ["branch-progress", "counts", type, year, user?.allowed_years],
-    enabled: !!year,
+    enabled: !!year && !!user, // never without the user's allowed_years
     staleTime: 60 * 1000, // report changes invalidate "branch-progress" at once
     queryFn: async ({ signal }) => {
       const surveys = () =>
@@ -108,7 +108,7 @@ export function useBranchProgress(type: ReportType, year?: string) {
 
   return useQuery({
     queryKey: ["branch-progress", "rows", type, year, user?.allowed_years],
-    enabled: !!year,
+    enabled: !!year && !!user, // never without the user's allowed_years
     staleTime: 60 * 1000,
     queryFn: async ({ signal }) => {
       const [branches, surveys] = await Promise.all([

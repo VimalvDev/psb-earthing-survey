@@ -7,6 +7,7 @@ import {
   financialYearOf,
   istDate,
   listRows,
+  readAll,
   stateLabel,
   stateKey,
   weekStart,
@@ -105,5 +106,37 @@ assert.equal(deadlineFor("2026-27", "soon"), "2027-03-31")
 // Years: the current one is always there, others only when allowed
 assert.deepEqual(accessibleYears(["2025-26", null, "NONE"], [], now), ["2026-27", "2025-26"])
 assert.deepEqual(accessibleYears(["2025-26"], ["2025-26"], now), ["2025-26"])
+
+// readAll: every row once and in order, whatever the row count; errors are thrown
+const fakeTable = (rows, { countOffset = 0, failAt } = {}) => {
+  const calls = []
+  const query = (head) => ({
+    then: (ok, bad) => Promise.resolve({ count: head ? rows.length + countOffset : null, error: null }).then(ok, bad),
+    range: (from, to) => {
+      calls.push(from)
+      return Promise.resolve(from === failAt ? { data: null, error: new Error("page failed") } : { data: rows.slice(from, to + 1), error: null })
+    },
+  })
+  return { query, calls }
+}
+for (const n of [0, 5, 1000, 1812, 2000, 3500]) {
+  const rows = Array.from({ length: n }, (_, i) => i)
+  const { query } = fakeTable(rows)
+  assert.deepEqual(await readAll(query), rows, `readAll of ${n} rows`)
+}
+{
+  // The count ran low (rows added meanwhile): the extra rows are still read
+  const rows = Array.from({ length: 2500 }, (_, i) => i)
+  const { query } = fakeTable(rows, { countOffset: -1500 })
+  assert.deepEqual(await readAll(query), rows)
+}
+{
+  // All pages after the first start together, before any of them finishes
+  const { query, calls } = fakeTable(Array.from({ length: 3500 }, (_, i) => i))
+  await readAll(query)
+  assert.deepEqual(calls, [0, 1000, 2000, 3000])
+}
+await assert.rejects(readAll(fakeTable([1, 2, 3], { failAt: 0 }).query), /page failed/)
+await assert.rejects(readAll(fakeTable(Array.from({ length: 2500 }), { failAt: 2000 }).query), /page failed/)
 
 console.log("dashboard-stats ok")

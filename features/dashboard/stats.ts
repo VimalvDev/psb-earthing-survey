@@ -1,4 +1,5 @@
 // Dashboard numbers. Server only: the API route feeds it rows read with the service role.
+// readAll is the exception: browser pages use it too.
 // No "@/" imports so `node scripts/checks/dashboard-stats.mjs` can load it directly.
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -219,36 +220,56 @@ export function listRows(
 
 // ── Reading the rows ───────────────────────────────────────────────────────
 
-async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>) {
+const PAGE_ROWS = 1000
+
+/** A filtered, ordered query; head = true asks only for the row count. */
+type PagedQuery = (head: boolean) => {
+  range(from: number, to: number): PromiseLike<{ data: unknown; error: unknown }>
+} & PromiseLike<{ count: number | null; error: unknown }>
+
+/**
+ * Every row of a query, past Supabase's 1000-row cap. The first page and a row count start
+ * together, then the other pages run in parallel. Also used by browser pages (no server-only code).
+ */
+export async function readAll<T>(query: PagedQuery): Promise<T[]> {
+  const read = (from: number) => Promise.resolve(query(false).range(from, from + PAGE_ROWS - 1))
+  const first = read(0)
+  first.catch(() => {}) // its error is thrown below; this only avoids an unhandled rejection while the count runs
+  const { count, error } = await query(true)
+  if (error) throw error
+  const pages = [first]
+  for (let from = PAGE_ROWS; from < (count ?? 0); from += PAGE_ROWS) pages.push(read(from))
   const rows: T[] = []
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await page(from, from + 999)
-    if (error) throw error
-    const chunk = (data ?? []) as T[]
-    rows.push(...chunk)
-    if (chunk.length < 1000) return rows
+  for (const page of await Promise.all(pages)) {
+    if (page.error) throw page.error
+    rows.push(...((page.data ?? []) as T[]))
   }
+  // Rows added after the count: keep reading while pages come back full
+  for (let from = pages.length * PAGE_ROWS; rows.length === from; from += PAGE_ROWS) {
+    const page = await read(from)
+    if (page.error) throw page.error
+    rows.push(...((page.data ?? []) as T[]))
+  }
+  return rows
 }
 
 // shortcut: reads every row of the type (~2.3k today) and counts in memory; move to a SQL function past ~50k rows
 /** The branch list of that type and every report of that type, all years. */
 export async function readScope(db: SupabaseClient, type: DashboardType) {
   const [branches, reports] = await Promise.all([
-    readAll<Branch>((from, to) =>
+    readAll<Branch>((head) =>
       db
         .from("branches")
-        .select("id, bic, branch_name, state, district, address, zone, sn, po_no, po_date")
+        .select("id, bic, branch_name, state, district, address, zone, sn, po_no, po_date", { count: "exact", head })
         .eq("report_type", type)
         .order("id")
-        .range(from, to)
     ),
-    readAll<Report>((from, to) =>
+    readAll<Report>((head) =>
       db
         .from("surveys")
-        .select("id, survey_id, branch_id, financial_year, created_at")
+        .select("id, survey_id, branch_id, financial_year, created_at", { count: "exact", head })
         .eq("report_type", type)
         .order("id")
-        .range(from, to)
     ),
   ])
   return { branches, reports }

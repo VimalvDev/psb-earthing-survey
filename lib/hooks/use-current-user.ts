@@ -19,17 +19,28 @@ export function useCurrentUser() {
     queryKey: ["current-user"],
     queryFn: async (): Promise<LoggedInUser | null> => {
       const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return null
+      const profileOf = (email: string) =>
+        supabase
+          .from("engineers")
+          .select("name, emp_id, designation, email, role, mobile_number, allowed_years, gmail")
+          .or(`email.eq.${email},gmail.eq.${email}`)
+          .single()
 
-      const { data, error } = await supabase
-        .from("engineers")
-        .select("name, emp_id, designation, email, role, mobile_number, allowed_years, gmail")
-        .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-        .single()
-      
+      // The stored session is enough to find the profile, with no Auth server round trip first;
+      // RLS checks the token on the engineers read anyway
+      const { data: { session } } = await supabase.auth.getSession()
+      let email = session?.user.email
+      if (!email) return null
+      let { data, error } = await profileOf(email)
+      if (error || !data) {
+        // The sign-in email may have changed since the session was stored: ask the Auth server
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user?.email || user.email === email) return null
+        email = user.email
+        ;({ data, error } = await profileOf(email))
+      }
       if (error || !data) return null
-      return { ...data, profile_email: data.email, email: user.email ?? "" } as LoggedInUser
+      return { ...data, profile_email: data.email, email } as LoggedInUser
     },
     // Role and year changes show within 10 minutes; the server checks them on every request anyway
     staleTime: 10 * 60 * 1000,

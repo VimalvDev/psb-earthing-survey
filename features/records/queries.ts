@@ -5,8 +5,10 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query"
 import { createClient } from "@/lib/supabase/client"
 import { applyAllowedYears } from "@/features/records/query"
+import { readAll } from "@/features/dashboard/stats"
 import { ALL_STATES } from "@/features/summary/states"
 import type { ReportType } from "@/features/records/types"
+import type { LoggedInUser } from "@/lib/hooks/use-current-user"
 
 const MINUTE = 60 * 1000
 
@@ -54,26 +56,24 @@ export const surveyDetailQuery = (surveyId: string) =>
     },
   })
 
-/** States, districts, zones and financial years found in the reports of one type. */
-export const filterOptionsQuery = (category: ReportType, allowedYears?: string[]) =>
+/**
+ * States, districts, zones and financial years found in the reports of one type.
+ * Waits for the signed-in user (undefined while loading), so it never runs without their allowed_years.
+ */
+export const filterOptionsQuery = (category: ReportType, user: LoggedInUser | null | undefined) =>
   queryOptions({
-    queryKey: ["filter-options", category, allowedYears],
+    queryKey: ["filter-options", category, user?.allowed_years],
+    enabled: !!user,
     staleTime: 10 * MINUTE,
     gcTime: 30 * MINUTE,
     queryFn: async () => {
       const supabase = createClient()
-      // Page through all rows: a single select is capped at 1000 rows by Supabase
-      const rows: { district: string | null; zone: string | null; financial_year: string | null }[] = []
-      for (let from = 0; ; from += 1000) {
-        const q = applyAllowedYears(
-          supabase.from("surveys").select("district, zone, financial_year").eq("report_type", category),
-          allowedYears
-        )
-        const { data, error } = await q.order("id").range(from, from + 999)
-        if (error) throw error
-        rows.push(...(data ?? []))
-        if (!data || data.length < 1000) break
-      }
+      const rows = await readAll<{ district: string | null; zone: string | null; financial_year: string | null }>((head) =>
+        applyAllowedYears(
+          supabase.from("surveys").select("district, zone, financial_year", { count: "exact", head }).eq("report_type", category),
+          user?.allowed_years
+        ).order("id")
+      )
       const distinct = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => !!v))]
       return {
         states: ALL_STATES.map((s) => s.label).sort(),

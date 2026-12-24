@@ -2,9 +2,12 @@
 
 import { Presence } from "@/components/app/presence"
 import { useState, useEffect, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FiX, FiSave, FiLoader, FiSearch, FiTrash2, FiUploadCloud, FiCamera } from "react-icons/fi";
 import * as XLSX from "xlsx";
 import { createClient } from "@/lib/supabase/client";
+import { readAll } from "@/features/dashboard/stats";
+import { invalidateReportData } from "@/features/records/queries";
 import { EMPTY_BRANCHES } from "@/features/summary/empty-branches";
 
 interface EditScheduleModalProps {
@@ -12,10 +15,109 @@ interface EditScheduleModalProps {
   onClose: () => void;
 }
 
+/** The saved schedule sheet, by branch code (empty when there is none yet). */
+async function loadScheduleFile() {
+  const fallbackDatesMap = new Map<string, any>();
+  try {
+    const scheduleUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/schedules/schedule.xlsx?t=${Date.now()}`;
+    const res = await fetch(scheduleUrl);
+    if (res.ok) {
+      const arrayBuffer = await res.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: "array" });
+      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(worksheet, { raw: false }) as any[];
+      for (const row of json) {
+        const bic = row["Branch Code"];
+        if (bic) fallbackDatesMap.set(String(bic).trim().toUpperCase(), row);
+      }
+    } else {
+      console.warn("Schedule fallback returned non-OK status:", res.status);
+    }
+  } catch (err) {
+    console.warn("No existing schedule found or failed to parse.", err);
+  }
+  return fallbackDatesMap;
+}
+
+/** AMC branches, engineers, the year's AMC surveys and the saved schedule, read in parallel and merged into the sheet's rows. */
+async function loadSchedule(year: string) {
+  const supabase = createClient();
+  const [branchesData, engRes, surveysData, fallbackDatesMap] = await Promise.all([
+    readAll<any>((head) =>
+      supabase.from("branches").select("id, bic, address, state, district, zone, branch_name", { count: "exact", head }).eq("report_type", "amc").order("bic", { ascending: true })
+    ).catch((error) => {
+      console.error("Failed to fetch branches:", error);
+      throw new Error("Failed to load branches from database.");
+    }),
+    // Optional: without engineers the sheet still opens
+    supabase.from("engineers").select("name, emp_id, email, mobile_number, designation").order("name"),
+    readAll<any>((head) =>
+      supabase
+        .from("surveys")
+        .select("bic, visit_date, surveyor_emp_id, surveyor_name, site_photo", { count: "exact", head })
+        .eq("financial_year", year)
+        .eq("report_type", "amc")
+        .order("id", { ascending: true })
+    ).catch((error) => {
+      console.error("Failed to fetch surveys:", error);
+      throw new Error("Failed to load surveys from database.");
+    }),
+    loadScheduleFile(),
+  ]);
+  if (engRes.error) console.warn("Failed to load engineers:", engRes.error);
+
+  const completedSurveysByBic = new Map<string, any>();
+  for (const s of surveysData) {
+    if (!s.bic) continue;
+    const nbic = String(s.bic).trim().toUpperCase();
+    if (!completedSurveysByBic.has(nbic) || new Date(s.visit_date) > new Date(completedSurveysByBic.get(nbic).visit_date)) {
+      completedSurveysByBic.set(nbic, s);
+    }
+  }
+
+  // 4. Merge
+  const merged = branchesData.map(b => {
+    const bic = String(b.bic || "").trim().toUpperCase();
+    const existing = fallbackDatesMap.get(bic) || {};
+    const survey = completedSurveysByBic.get(bic);
+    
+    const isEmpty = EMPTY_BRANCHES.has(bic);
+    const date = survey ? survey.visit_date : isEmpty ? "" : (existing["Date"] || "");
+    const spd = survey ? "yes" : isEmpty ? "" : (existing["Spd"] || "yes");
+    const earthing = survey ? "yes" : isEmpty ? "" : (existing["Earthing"] || "yes");
+
+    return {
+      id: b.id,
+      bic: b.bic,
+      branch_name: b.branch_name,
+      address: b.address,
+      state: b.state,
+      district: b.district,
+      zone: b.zone,
+      date,
+      spd,
+      earthing,
+      surveyor_emp_id: survey ? survey.surveyor_emp_id : (existing["surveyor_emp_id"] || ""),
+      original_surveyor_emp_id: survey ? survey.surveyor_emp_id : (existing["surveyor_emp_id"] || ""),
+      surveyor_name: survey ? survey.surveyor_name : "",
+      hasSurvey: !!survey,
+      isModified: false
+    };
+  });
+
+  return { rows: merged, engineers: engRes.data ?? [] };
+}
+
 export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
-  const [data, setData] = useState<any[]>([]);
-  const [engineers, setEngineers] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  // Cached: reopening shows the last copy at once and refreshes it behind; edits live in `edited`
+  const { data: loaded, isPending: isLoading, error: loadError } = useQuery({
+    queryKey: ["edit-schedule", year],
+    queryFn: () => loadSchedule(year),
+  });
+  const [edited, setData] = useState<any[] | null>(null);
+  const data = edited ?? loaded?.rows ?? [];
+  const engineers = loaded?.engineers ?? [];
   const [isSaving, setIsSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedState, setSelectedState] = useState("");
@@ -28,120 +130,10 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
   const supabase = createClient();
 
   useEffect(() => {
-    async function loadData() {
-      try {
-        // 1. Fetch Branches
-        let branchesData: any[] = [];
-        let fromB = 0;
-        while (true) {
-          const { data: bData, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, branch_name").eq("report_type", "amc").order("bic", { ascending: true }).range(fromB, fromB + 999);
-          if (error) {
-            console.error("Failed to fetch branches:", error);
-            throw new Error("Failed to load branches from database.");
-          }
-          branchesData = branchesData.concat(bData || []);
-          if (!bData || bData.length < 1000) break;
-          fromB += 1000;
-        }
-
-        // 1b. Fetch Engineers (Optional)
-        const { data: engData, error: engErr } = await supabase.from("engineers").select("name, emp_id, email, mobile_number, designation").order("name");
-        if (engErr) {
-          console.warn("Failed to load engineers:", engErr);
-        } else if (engData) {
-          setEngineers(engData);
-        }
-
-        // 2. Fetch Surveys for the selected year
-        let surveysData: any[] = [];
-        let fromS = 0;
-        while (true) {
-          const { data: sData, error } = await supabase
-            .from("surveys")
-            .select("bic, visit_date, surveyor_emp_id, surveyor_name, site_photo")
-            .eq("financial_year", year)
-            .eq("report_type", "amc")
-            .order("id", { ascending: true })
-            .range(fromS, fromS + 999);
-          if (error) {
-            console.error("Failed to fetch surveys:", error);
-            throw new Error("Failed to load surveys from database.");
-          }
-          surveysData = surveysData.concat(sData || []);
-          if (!sData || sData.length < 1000) break;
-          fromS += 1000;
-        }
-
-        const completedSurveysByBic = new Map<string, any>();
-        for (const s of surveysData) {
-          if (!s.bic) continue;
-          const nbic = String(s.bic).trim().toUpperCase();
-          if (!completedSurveysByBic.has(nbic) || new Date(s.visit_date) > new Date(completedSurveysByBic.get(nbic).visit_date)) {
-            completedSurveysByBic.set(nbic, s);
-          }
-        }
-
-        // 3. Fetch Schedule Excel (Optional Fallback)
-        const fallbackDatesMap = new Map<string, any>();
-        try {
-          const scheduleUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/schedules/schedule.xlsx?t=${Date.now()}`;
-          const res = await fetch(scheduleUrl);
-          if (res.ok) {
-            const arrayBuffer = await res.arrayBuffer();
-            const workbook = XLSX.read(arrayBuffer, { type: "array" });
-            const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-            const json = XLSX.utils.sheet_to_json(worksheet, { raw: false }) as any[];
-            for (const row of json) {
-              const bic = row["Branch Code"];
-              if (bic) fallbackDatesMap.set(String(bic).trim().toUpperCase(), row);
-            }
-          } else {
-             console.warn("Schedule fallback returned non-OK status:", res.status);
-          }
-        } catch (err) {
-          console.warn("No existing schedule found or failed to parse.", err);
-        }
-
-        // 4. Merge
-        const merged = branchesData.map(b => {
-          const bic = String(b.bic || "").trim().toUpperCase();
-          const existing = fallbackDatesMap.get(bic) || {};
-          const survey = completedSurveysByBic.get(bic);
-          
-          const isEmpty = EMPTY_BRANCHES.has(bic);
-          const date = survey ? survey.visit_date : isEmpty ? "" : (existing["Date"] || "");
-          const spd = survey ? "yes" : isEmpty ? "" : (existing["Spd"] || "yes");
-          const earthing = survey ? "yes" : isEmpty ? "" : (existing["Earthing"] || "yes");
-
-          return {
-            id: b.id,
-            bic: b.bic,
-            branch_name: b.branch_name,
-            address: b.address,
-            state: b.state,
-            district: b.district,
-            zone: b.zone,
-            date,
-            spd,
-            earthing,
-            surveyor_emp_id: survey ? survey.surveyor_emp_id : (existing["surveyor_emp_id"] || ""),
-            original_surveyor_emp_id: survey ? survey.surveyor_emp_id : (existing["surveyor_emp_id"] || ""),
-            surveyor_name: survey ? survey.surveyor_name : "",
-            hasSurvey: !!survey,
-            isModified: false
-          };
-        });
-
-        setData(merged);
-      } catch (err: any) {
-        console.error("Root cause for edit failure:", err);
-        alert("Unable to load branch records. Please try again.");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    loadData();
-  }, [supabase, year]);
+    if (!loadError) return;
+    console.error("Root cause for edit failure:", loadError);
+    alert("Unable to load branch records. Please try again.");
+  }, [loadError]);
 
   const handleChange = (index: number, field: string, value: string) => {
     const newData = [...data];
@@ -171,7 +163,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
       return;
     }
     const newData = [...data];
-    newData[index].pendingFile = file;
+    newData[index] = { ...newData[index], pendingFile: file };
     setData(newData);
   };
 
@@ -262,7 +254,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
         );
 
         if (successfulBics.size > 0) {
-          setData(prev => prev.map(r => 
+          setData(prev => (prev ?? data).map(r => 
             successfulBics.has(r.bic) ? { ...r, hasSurvey: true, pendingFile: null as any } : r
           ));
         }
@@ -340,6 +332,9 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
       console.error(err);
       alert("Failed to save schedule: " + err.message);
     } finally {
+      // Even a failed save may have created reports: reload this sheet and every report list
+      queryClient.invalidateQueries({ queryKey: ["edit-schedule"] });
+      invalidateReportData(queryClient);
       setIsSaving(false);
     }
   };
@@ -408,6 +403,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
             </button>
             <button
               onClick={onClose}
+              aria-label="Close"
               className="p-2 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
             >
               <FiX size={20} />
@@ -531,7 +527,7 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
                               {row.pendingFile ? (
                                 <div className="text-[#027D3F] flex items-center justify-between gap-1.5 text-xs font-semibold px-2 py-1.5 bg-green-50 rounded-lg border border-green-200">
                                   <span>Pending Save</span>
-                                  <button onClick={() => { const nd = [...data]; nd[i].pendingFile = null; setData(nd); }} className="text-red-500 hover:text-red-700 bg-red-50 rounded-full p-1" title="Remove photo">
+                                  <button onClick={() => { const nd = [...data]; nd[i] = { ...nd[i], pendingFile: null }; setData(nd); }} className="text-red-500 hover:text-red-700 bg-red-50 rounded-full p-1" title="Remove photo">
                                     <FiX size={12} />
                                   </button>
                                 </div>

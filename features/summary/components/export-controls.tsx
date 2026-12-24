@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { FiDownload, FiEdit3, FiLoader } from "react-icons/fi";
 import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
+import { readAll } from "@/features/dashboard/stats";
 
 // Excel, zip and the sheet editor load only when used, so the dashboard's first load stays small
 const EditScheduleModal = dynamic(
@@ -215,29 +216,18 @@ export function ExportControls({ year }: ExportControlsProps) {
     if (!year) return alert("Please select a specific year to export.")
     setIsExporting(true)
     try {
-      let branchesData: any[] = []
-      let fromB = 0
-      while (true) {
-        const { data, error } = await supabase.from("branches").select("id, bic, address, state, district, zone, report_type").order("bic", { ascending: true }).range(fromB, fromB + 999)
-        if (error) throw error
-        branchesData = branchesData.concat(data || [])
-        if (!data || data.length < 1000) break
-        fromB += 1000
-      }
-
-      let surveysData: any[] = []
-      let fromS = 0
-      while (true) {
-        const { data, error } = await supabase.from("surveys")
-          .select("id, branch_id, visit_date, survey_type")
-          .eq("financial_year", year)
-          .order("id", { ascending: true })
-          .range(fromS, fromS + 999)
-        if (error) throw error
-        surveysData = surveysData.concat(data || [])
-        if (!data || data.length < 1000) break
-        fromS += 1000
-      }
+      // Both lists, and every page of each, load in parallel
+      const [branchesData, surveysData] = await Promise.all([
+        readAll<any>((head) =>
+          supabase.from("branches").select("id, bic, address, state, district, zone, report_type", { count: "exact", head }).order("bic", { ascending: true })
+        ),
+        readAll<any>((head) =>
+          supabase.from("surveys")
+            .select("id, branch_id, visit_date, survey_type", { count: "exact", head })
+            .eq("financial_year", year)
+            .order("id", { ascending: true })
+        ),
+      ])
 
       // One report per branch and year (enforced by a unique index)
       const surveyByBranchId = new Map(surveysData.map(s => [s.branch_id, s]))
