@@ -1,151 +1,29 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
-import { motion, AnimatePresence } from "framer-motion"
-import { FiX, FiRefreshCw, FiSidebar } from "react-icons/fi"
+import { FiRefreshCw } from "react-icons/fi"
 import { Filters, StatusFilter } from "@/features/records/types"
 
-interface FiltersSheetProps {
-  isOpen: boolean
-  onClose: () => void
+type FieldsProps = {
   filters: Filters
   setFilter: <K extends keyof Filters>(key: K, value: Filters[K]) => void
-  clearFilters: () => void
   states: string[]
   districts: string[]
   zones: string[]
   years: string[]
 }
 
-export function FiltersSheet({
-  isOpen,
-  onClose,
-  filters,
-  setFilter,
-  clearFilters,
-  states,
-  districts,
-  zones,
-  years,
-}: FiltersSheetProps) {
-  const sheetRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden"
-    } else {
-      document.body.style.overflow = ""
-    }
-    return () => {
-      document.body.style.overflow = ""
-    }
-  }, [isOpen])
-
-  // Focus trapping and Escape key
-  useEffect(() => {
-    if (!isOpen) return
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose()
-    }
-
-    document.addEventListener("keydown", handleKeyDown)
-    return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [isOpen, onClose])
-
-  if (!isOpen) return null
-
-  return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex flex-col justify-end sm:flex-row sm:justify-end">
-        {/* Backdrop */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: { duration: 0.18 } }}
-          exit={{ opacity: 0, transition: { duration: 0.12 } }}
-          className="absolute inset-0 bg-black/20 backdrop-blur-[2px]"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-
-        {/* Sheet / Drawer */}
-        <motion.div
-          ref={sheetRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="More filters"
-          initial={{ y: "100%", x: 0 }}
-          animate={{ y: 0, x: 0, transition: { type: "tween", ease: "easeOut", duration: 0.18 } }}
-          exit={{ y: "100%", x: 0, transition: { type: "tween", ease: "easeIn", duration: 0.12 } }}
-          className="relative flex w-full flex-col bg-white border-l border-gray-200 rounded-t-3xl sm:rounded-t-none sm:rounded-l-2xl sm:w-[400px] sm:h-full overflow-hidden"
-          style={{ 
-            maxHeight: typeof window !== 'undefined' && window.innerWidth >= 640 ? "100dvh" : "85dvh",
-            paddingBottom: "env(safe-area-inset-bottom)" 
-          }}
-          drag={typeof window !== 'undefined' && window.innerWidth >= 640 ? false : "y"}
-          dragConstraints={{ top: 0 }}
-          dragElastic={0.2}
-          onDragEnd={(_, info) => {
-            if (info.offset.y > 100 || info.velocity.y > 500) {
-              onClose()
-            }
-          }}
-        >
-          {/* Drag Handle (Mobile only) */}
-          <div className="flex w-full items-center justify-center pt-3 pb-2 touch-pan-y sm:hidden">
-            <div className="h-1.5 w-12 rounded-full bg-gray-200" />
-          </div>
-
-          <div className="flex items-center justify-between px-5 pb-4 sm:pt-6 border-b border-gray-100 shrink-0">
-            <div>
-              <h2 className="text-fluid-base font-bold text-gray-900">More Filters</h2>
-              <p className="text-fluid-xs text-gray-400">Applied instantly</p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full bg-gray-100 p-2 text-gray-500 hover:bg-gray-200 outline-none focus-visible:ring-2 focus-visible:ring-[#027D3F]"
-            >
-              <FiX size={16} />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-5 py-5 flex flex-col gap-6">
-            <FilterFields filters={filters} setFilter={setFilter} states={states} districts={districts} zones={zones} years={years} />
-          </div>
-
-          <div className="border-t border-gray-100 bg-white p-5 shrink-0">
-            <ClearFiltersButton onClick={clearFilters} />
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
-  )
-}
-
-type FieldsProps = Pick<FiltersSheetProps, "filters" | "setFilter" | "states" | "districts" | "zones" | "years">
-
-/** Filters as a column beside the records, for wide screens; narrower screens use FiltersSheet. */
-export function FiltersSidebar({ onCollapse, clearFilters, ...fields }: FieldsProps & { onCollapse: () => void; clearFilters: () => void }) {
+/** Filters, always shown: a column beside the records, or above them on phones where there is no room beside. */
+export function FiltersSidebar({ clearFilters, ...fields }: FieldsProps & { clearFilters: () => void }) {
   return (
     <aside
       aria-label="Filters"
-      className="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white"
+      className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white md:sticky md:top-6 md:max-h-[calc(100dvh-3rem)]"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4">
         <div>
           <h2 className="text-fluid-base font-bold text-gray-900">Filters</h2>
           <p className="text-fluid-xs text-gray-400">Applied instantly</p>
         </div>
-        <button
-          type="button"
-          onClick={onCollapse}
-          aria-label="Hide filters"
-          title="Hide filters"
-          className="rounded-lg p-2 text-gray-500 outline-none hover:bg-gray-100 hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-[#027D3F]"
-        >
-          <FiSidebar size={16} />
-        </button>
       </div>
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
         <FilterFields {...fields} />

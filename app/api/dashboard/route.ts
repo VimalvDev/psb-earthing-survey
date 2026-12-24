@@ -81,7 +81,13 @@ export async function GET(req: NextRequest) {
     }
 
     const stats = computeDashboard(branches, reports, { now, deadline: deadlineFor(year) })
-    return NextResponse.json({ type, year, years, canSubmit: role !== "visitor", ...stats })
+    // canAddBranches matches the check in POST /api/branches
+    return NextResponse.json({
+      type, year, years,
+      canSubmit: role !== "visitor",
+      canAddBranches: role === "admin" || role === "manager",
+      ...stats,
+    })
   } catch (e) {
     console.error("dashboard", e)
     return NextResponse.json({ error: "Could not load the dashboard" }, { status: 500 })

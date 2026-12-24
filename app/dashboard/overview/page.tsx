@@ -10,6 +10,8 @@ import { ExportControls } from "@/features/summary/components/export-controls"
 import { useDashboard } from "@/features/dashboard/use-dashboard"
 import { C, DashboardSkeleton, fmt, Opener, ProgressSection, StatesSection } from "@/features/dashboard/components/overview-cards"
 import { WeeklyChart } from "@/features/dashboard/components/weekly-chart"
+import { AddBranchDialog } from "@/features/dashboard/components/add-branch-dialog"
+import { Presence } from "@/components/app/presence"
 import { ListPanel, PanelList } from "@/features/dashboard/components/list-panel"
 
 const WORK: Record<ReportType, string> = { amc: "AMC earthing work", installation: "New implementation work" }
@@ -29,6 +31,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
   }
 
   const [list, setList] = useState<PanelList | null>(null)
+  const [addingBranch, setAddingBranch] = useState(false)
   const opener = useRef<HTMLElement | null>(null)
   const open: Opener = (next, from) => {
     opener.current = from
@@ -90,6 +93,17 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
               <FiList size={14} />
               View Records
             </Link>
+            {/* Admins and managers only; the server checks the role again */}
+            {d?.type === "installation" && d.canAddBranches && (
+              <button
+                type="button"
+                onClick={() => setAddingBranch(true)}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-[13px] font-semibold text-gray-700 transition hover:bg-gray-50 hover:text-gray-900 sm:w-auto"
+              >
+                <FiPlus size={14} />
+                Add branch
+              </button>
+            )}
             {d?.canSubmit && (
               <Link
                 href="/dashboard/survey"
@@ -152,13 +166,6 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
         <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50 p-8 text-center text-sm text-gray-500">
           Your account has no financial year assigned.
         </p>
-      ) : d.total === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-6 py-14 text-center">
-          <h2 className="text-lg font-semibold text-gray-900">No branches in this work order yet</h2>
-          <p className="mx-auto mt-1.5 max-w-[460px] text-[13px] text-gray-500">
-            Add the PO number, PO date and branch list. Progress, pending branches and reports will then appear here, the same as AMC.
-          </p>
-        </div>
       ) : (
         // Keyed by tab so switching AMC / New Implementation fades the new content in
         <div key={d.type} className="motion-fade flex flex-col gap-4">
@@ -169,6 +176,10 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
           <StatesSection states={d.states} type={d.type} year={d.year} />
         </div>
       )}
+
+      <Presence>
+        {addingBranch && <AddBranchDialog po={po[0]} onClose={() => setAddingBranch(false)} />}
+      </Presence>
 
       {d && <ListPanel list={list} type={d.type} year={d.year} returnFocus={opener} onClose={() => setList(null)} />}
     </div>

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { ReportType } from "@/features/records/types"
 import type { DashboardStats } from "@/features/dashboard/stats"
 
-export type Dashboard = DashboardStats & { type: ReportType; year: string; years: string[]; canSubmit: boolean }
+export type Dashboard = DashboardStats & { type: ReportType; year: string; years: string[]; canSubmit: boolean; canAddBranches: boolean }
 export type DashboardResponse = Dashboard | { noAccess: true; years: string[] }
 
 /** The dashboard numbers for one report type and year; the server picks the year when none is given. */

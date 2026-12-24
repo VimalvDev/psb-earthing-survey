@@ -21,7 +21,7 @@ import { filterOptionsQuery, invalidateReportData } from "@/features/records/que
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
 import { RecordsToolbar } from "@/features/records/components/records-toolbar"
 import { ActiveFilterChips } from "@/features/records/components/active-filter-chips"
-import { FiltersSheet, FiltersSidebar } from "@/features/records/components/filters-sheet"
+import { FiltersSidebar } from "@/features/records/components/filters-sheet"
 import {
   RangeSelectorPanel,
   BulkDeleteConfirmModal,
@@ -82,16 +82,12 @@ export default function RecordsPage() {
     setFilter,
     setMultipleFilters,
     clearFilters,
-    activeSecondaryCount,
     totalActiveCount,
     isPending,
   } = useRecordsFilters()
 
   const sortBy = filters.sortBy
   const currentPage = filters.page
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
-  // Wide screens show the filters as a column beside the records; the button hides and shows it
-  const [filtersColumnOpen, setFiltersColumnOpen] = useState(true)
 
   // ── Admin Bulk / Range Selection State ─────────────────────────────────
   const [selectionMode, setSelectionMode] = useState(false)
@@ -434,23 +430,17 @@ export default function RecordsPage() {
         <TabIndicator activeKey={filters.category} />
       </div>
 
-      {/* Main layout, with the filters column beside it on wide screens */}
-      <div className={filtersColumnOpen ? "xl:grid xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start xl:gap-6" : ""}>
-      <div className="flex flex-col gap-4">
+      {/* Main layout: the filters column is always shown, beside the records (above them on phones) */}
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_260px] md:items-start md:gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-w-0 flex-col gap-4">
         <RecordsToolbar
           localSearch={localSearch}
           filters={filters}
           setFilter={setFilter}
-          activeSecondaryCount={activeSecondaryCount}
           totalCount={serverTotalCount}
           years={filterOptions?.years ?? []}
           states={filterOptions?.states ?? []}
           districts={filterOptions?.districts ?? []}
-          onOpenFilters={() =>
-            window.matchMedia("(min-width: 1280px)").matches
-              ? setFiltersColumnOpen((open) => !open)
-              : setMobileFiltersOpen(true)
-          }
           isPending={isPending}
         />
 
@@ -587,10 +577,8 @@ export default function RecordsPage() {
           )}
       </div>
 
-      {filtersColumnOpen && (
-        <div className="hidden xl:block xl:sticky xl:top-6">
+      <div className="order-first md:order-none md:sticky md:top-6">
           <FiltersSidebar
-            onCollapse={() => setFiltersColumnOpen(false)}
             filters={filters}
             setFilter={setFilter}
             clearFilters={clearFilters}
@@ -599,22 +587,8 @@ export default function RecordsPage() {
             zones={filterOptions?.zones ?? []}
             years={filterOptions?.years ?? []}
           />
-        </div>
-      )}
       </div>
-
-      {/* Filters bottom sheet / drawer (narrow screens) */}
-      <FiltersSheet
-        isOpen={mobileFiltersOpen}
-        onClose={() => setMobileFiltersOpen(false)}
-        filters={filters}
-        setFilter={setFilter}
-        clearFilters={clearFilters}
-        states={filterOptions?.states ?? []}
-        districts={filterOptions?.districts ?? []}
-        zones={filterOptions?.zones ?? []}
-        years={filterOptions?.years ?? []}
-      />
+      </div>
 
       {/* Admin Bulk Delete Confirmation Modal */}
 <Presence>      {isAdmin && deleteModalOpen && (

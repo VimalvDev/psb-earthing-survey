@@ -45,7 +45,7 @@ export function CardHead({ title, sub, aside }: { title: string; sub?: string; a
 }
 
 export function ProgressSection({ s }: { s: DashboardStats }) {
-  const percent = (s.done / s.total) * 100
+  const percent = s.total ? (s.done / s.total) * 100 : 0 // a list with no branches yet shows 0 / 0
   const grow = useGrowOnce()
   const facts: [string, string][] = [
     [fmt(s.today), "uploaded today"],
@@ -140,6 +140,13 @@ export function StatesSection({ states, type, year }: { states: StateRow[]; type
                 </tr>
               )
             })}
+            {states.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-3 py-6 text-center text-gray-500">
+                  No branches added yet.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

@@ -1,18 +1,16 @@
 "use client"
 
-import { FiSearch, FiFilter, FiChevronDown, FiX, FiDownload } from "react-icons/fi"
+import { FiSearch, FiChevronDown, FiX } from "react-icons/fi"
 import { Filters } from "@/features/records/types"
 
 interface RecordsToolbarProps {
   localSearch: string
   filters: Filters
   setFilter: <K extends keyof Filters>(key: K, value: Filters[K]) => void
-  activeSecondaryCount: number
   totalCount: number
   years: string[]
   states: string[]
   districts: string[]
-  onOpenFilters: () => void
   isPending: boolean
 }
 
@@ -20,12 +18,10 @@ export function RecordsToolbar({
   localSearch,
   filters,
   setFilter,
-  activeSecondaryCount,
   totalCount,
   years,
   states,
   districts,
-  onOpenFilters,
   isPending,
 }: RecordsToolbarProps) {
   return (
@@ -65,19 +61,6 @@ export function RecordsToolbar({
               <span className="font-bold text-gray-800">{totalCount}</span> records
             </div>
 
-            <button
-              type="button"
-              onClick={onOpenFilters}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-[13px] font-semibold text-gray-700 transition hover:bg-gray-50 outline-none focus-visible:ring-2 focus-visible:ring-[#027D3F]"
-            >
-              <FiFilter size={14} />
-              <span className="hidden sm:inline">Filters</span>
-              {activeSecondaryCount > 0 && (
-                <span className="rounded bg-[#027D3F] px-1.5 py-0.5 text-[10px] text-white font-bold leading-none">
-                  {activeSecondaryCount}
-                </span>
-              )}
-            </button>
 
             <div className="relative">
               <select
