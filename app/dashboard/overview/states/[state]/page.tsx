@@ -145,7 +145,8 @@ function StateList({
   const { data, error, isPending, isPlaceholderData, refetch } = useQuery({
     queryKey: ["dashboard-state", tab, type, year, stateKey, sort, q, page],
     // Pages already opened come straight from the cache when going back to them
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({

@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { createClient } from "@/lib/supabase/client"
+import { useCurrentUser } from "@/lib/hooks/use-current-user"
 
 export type Role = "admin" | "manager" | "engineer" | "visitor"
 
@@ -20,24 +21,10 @@ export type Engineer = {
 const supabase = createClient()
 
 // ── Current user's role — used to gate the page ─────────────────────────────
+// Read from the profile the layout already caches; the admin API routes check the role on the server
 export function useCurrentRole() {
-  return useQuery({
-    queryKey: ["admin", "current-role"],
-    queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user?.email) return null
-
-      const { data, error } = await supabase
-        .from("engineers")
-        .select("id, role")
-        .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-        .single()
-
-      if (error || !data) return null
-      return data as Pick<Engineer, "id" | "role">
-    },
-    staleTime: 60_000,
-  })
+  const query = useCurrentUser()
+  return { ...query, data: query.data ? { role: query.data.role } : query.data }
 }
 
 // ── All users ────────────────────────────────────────────────────────────

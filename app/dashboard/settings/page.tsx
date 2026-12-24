@@ -1,27 +1,28 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { createClient } from "@/lib/supabase/client"
+import { useState } from "react"
+import { useCurrentUser } from "@/lib/hooks/use-current-user"
 import { ProfileForm, type Profile } from "@/features/settings/components/profile-form"
 import { ChangePasswordCard } from "@/features/settings/components/change-password-card"
 
 export default function SettingsPage() {
-  const supabase = createClient()
-  const [profile, setProfile] = useState<Profile | null>(null)
-
-  useEffect(() => {
-    async function load() {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user?.email) return
-      const { data } = await supabase
-        .from("engineers")
-        .select("name, emp_id, designation, email, mobile_number, role, gmail")
-        .or(`email.eq.${user.email},gmail.eq.${user.email}`)
-        .single()
-      if (data) setProfile(data)
-    }
-    load()
-  }, [])
+  // The signed-in user's profile is already cached by the layout; edits are kept locally until saved
+  const { data: user } = useCurrentUser()
+  const [edited, setEdited] = useState<Profile | null>(null)
+  const profile: Profile | null =
+    edited ??
+    (user
+      ? {
+          name: user.name,
+          emp_id: user.emp_id,
+          designation: user.designation,
+          email: user.profile_email,
+          mobile_number: user.mobile_number ?? null,
+          role: user.role,
+          gmail: user.gmail ?? null,
+        }
+      : null)
+  const setProfile = setEdited
 
   const initials = profile?.name
     ? profile.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()

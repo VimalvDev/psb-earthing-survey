@@ -153,8 +153,9 @@ export async function fetchRecordsPage(
   page: number,
   allowed_years?: string[]
 ) {
+  // Only what the list cards show; the record page loads the full report
   const selectCols =
-    "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, readings, remarks, next_inspection_date, equipment, site_photo, created_at"
+    "id, survey_id, bic, branch_name, state, district, zone, visit_date, financial_year, surveyor_emp_id, surveyor_name, surveyor_email, overall_status, site_photo, created_at"
   const from = (page - 1) * ITEMS_PER_PAGE
 
   if (hasReadingFilters(filters)) {

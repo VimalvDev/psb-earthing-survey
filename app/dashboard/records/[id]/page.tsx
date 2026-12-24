@@ -32,6 +32,7 @@ import { EarthingReadingsTable } from "@/features/survey/components/earthing-rea
 import { OverallStatusSection } from "@/features/survey/components/overall-status-section";
 import { PhotoCapture } from "@/features/survey/components/photo-capture";
 import { useCurrentUser, LoggedInUser } from "@/lib/hooks/use-current-user";
+import { invalidateReportData, surveyDetailQuery } from "@/features/records/queries";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -270,33 +271,9 @@ export default function RecordDetailPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["survey-detail", surveyId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("surveys")
-        .select("*")
-        .eq("survey_id", surveyId)
-        .single();
-      if (error) throw error;
-      
-      let surveyor_name = data.surveyor_name || "";
-      let surveyor_mobile = data.surveyor_mobile || "";
-      
-      if (!surveyor_name && data.surveyor_emp_id) {
-        const { data: eng } = await supabase
-          .from("engineers")
-          .select("name, mobile_number")
-          .eq("emp_id", data.surveyor_emp_id)
-          .single();
-        if (eng) {
-          surveyor_name = eng.name;
-          surveyor_mobile = eng.mobile_number;
-        }
-      }
-
-      return { ...data, surveyor_name, surveyor_mobile } as SurveyDetail;
-    },
-    staleTime: 2 * 60 * 1000,
+    // Shared with the Records list, which prefetches it on hover
+    ...surveyDetailQuery(surveyId),
+    select: (data) => data as SurveyDetail,
   });
 
   // ── Edit handlers ───────────────────────────────────────────────────────
@@ -393,10 +370,7 @@ export default function RecordDetailPage() {
     setSaving(false);
 
     // Invalidate cache so fresh data loads
-    await queryClient.invalidateQueries({
-      queryKey: ["survey-detail", surveyId],
-    });
-    await queryClient.invalidateQueries({ queryKey: ["records"] });
+    await invalidateReportData(queryClient);
     setEditing(false);
     setEditData({});
   }
@@ -416,7 +390,8 @@ export default function RecordDetailPage() {
         return;
       }
 
-      queryClient.invalidateQueries({ queryKey: ["records"] });
+      queryClient.removeQueries({ queryKey: surveyDetailQuery(record.survey_id).queryKey });
+      invalidateReportData(queryClient);
       router.push("/dashboard/records");
     } catch {
       alert("Something went wrong. Please try again.");
@@ -449,8 +424,8 @@ export default function RecordDetailPage() {
       if (!res.ok) {
         throw new Error("Failed to flag report.");
       }
-      // invalidate list queries in background
-      queryClient.invalidateQueries({ queryKey: ["records"] });
+      // Refresh lists and dashboard counts in the background
+      invalidateReportData(queryClient);
     } catch (err) {
       alert("An error occurred while flagging the report.");
       // Rollback cache on error

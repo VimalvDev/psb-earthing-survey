@@ -5,9 +5,11 @@ import { createAdminClient } from "@/lib/supabase/admin"
 export async function POST() {
   try {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    
-    if (!user || !user.email) {
+    // Verified locally against the signing keys; no Auth server call every 15 seconds
+    const { data } = await supabase.auth.getClaims()
+    const user = data?.claims
+
+    if (!user || typeof user.email !== "string" || !user.email) {
       return NextResponse.json({ ok: false }, { status: 401 })
     }
 

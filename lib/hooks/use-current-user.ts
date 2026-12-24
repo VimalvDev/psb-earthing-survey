@@ -9,6 +9,9 @@ export interface LoggedInUser {
   role: "admin" | "manager" | "engineer" | "visitor"
   mobile_number?: string
   allowed_years?: string[]
+  gmail?: string | null
+  /** The profile's own email, which can differ from the email used to sign in */
+  profile_email: string
 }
 
 export function useCurrentUser() {
@@ -21,13 +24,15 @@ export function useCurrentUser() {
 
       const { data, error } = await supabase
         .from("engineers")
-        .select("name, emp_id, designation, email, role, mobile_number, allowed_years")
+        .select("name, emp_id, designation, email, role, mobile_number, allowed_years, gmail")
         .or(`email.eq.${user.email},gmail.eq.${user.email}`)
         .single()
       
       if (error || !data) return null
-      return { ...data, email: user.email ?? "" } as LoggedInUser
+      return { ...data, profile_email: data.email, email: user.email ?? "" } as LoggedInUser
     },
-    staleTime: 1000 * 60 * 60, // 1 hour caching
+    // Role and year changes show within 10 minutes; the server checks them on every request anyway
+    staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
   })
 }

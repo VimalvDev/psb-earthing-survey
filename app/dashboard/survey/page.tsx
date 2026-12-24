@@ -28,6 +28,7 @@ import {
 } from "@/features/survey/components/manager-signature";
 import { BadgeStatus } from "@/components/ui/status-badge";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { invalidateReportData } from "@/features/records/queries";
 
 // ── Variants ─────────────────────────────────────────────────────────────
 
@@ -253,9 +254,8 @@ export default function NewSurveyPage() {
     setIsDirty(false);
 
     // Invalidate records cache so fresh data (with photos) loads
-    queryClient.invalidateQueries({ queryKey: ["records"] });
-    queryClient.invalidateQueries({ queryKey: ["record-stats"] });
-    queryClient.invalidateQueries({ queryKey: ["filter-options"] });
+    // The new report changes lists, counts and the dashboard
+    invalidateReportData(queryClient);
 
     // Optimistic navigation — redirect immediately
     router.push("/dashboard/records");

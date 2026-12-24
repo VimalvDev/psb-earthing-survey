@@ -11,7 +11,7 @@ export type DashboardResponse = Dashboard | { noAccess: true; years: string[] }
 export function useDashboard(type: ReportType, year?: string) {
   const query = useQuery({
     queryKey: ["dashboard", type, year ?? ""],
-    staleTime: 0, // "today" must be right after submitting a survey
+    staleTime: 60 * 1000, // submitting, editing or deleting a report invalidates it at once
     queryFn: async ({ signal }): Promise<DashboardResponse> => {
       const q = new URLSearchParams({ type, ...(year && { year }) })
       const res = await fetch(`/api/dashboard?${q}`, { signal })

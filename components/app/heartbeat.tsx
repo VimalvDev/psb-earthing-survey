@@ -9,9 +9,10 @@ export function Heartbeat() {
 
   useEffect(() => {
     // Only start if we are authenticated
+    // getSession() reads the local session (no network); the server verifies it
     const checkAuthAndPing = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (session) {
         fetch('/api/heartbeat', { method: 'POST' }).catch(console.error)
       }
     }

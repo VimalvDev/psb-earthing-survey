@@ -4,6 +4,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query"
 import { createClient } from "@/lib/supabase/client"
 import { Filters, SortBy, SurveyRecord, ReportType, ITEMS_PER_PAGE } from "@/features/records/types"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
+import { filterOptionsQuery } from "@/features/records/queries"
 import { applyAllowedYears, escapeOrSearch } from "@/features/records/query"
 import { getStateAliases } from "@/features/summary/states"
 
@@ -116,41 +117,8 @@ export function useSurveyStats(filters: Filters) {
   })
 }
 
+/** Same data and key as the Records filters, so both share one cached copy. */
 export function useFilterOptions(category: ReportType) {
-  const supabase = createClient()
   const { data: user } = useCurrentUser()
-
-  return useQuery({
-    queryKey: ["survey-filter-options", category, user?.allowed_years],
-    queryFn: async () => {
-      let allData: any[] = []
-      let from = 0
-      
-      while (true) {
-        let q = supabase.from("surveys").select("state, zone, financial_year")
-        
-        q = q.eq("report_type", category)
-        
-        q = applyAllowedYears(q, user?.allowed_years)
-        
-        const { data, error } = await q.range(from, from + 999)
-        if (error) break
-        
-        allData = allData.concat(data || [])
-        if (!data || data.length < 1000) break
-        from += 1000
-      }
-      
-      const data = allData
-      const { ALL_STATES } = await import("@/features/summary/states")
-
-      return {
-        states: ALL_STATES.map(s => s.label).sort(),
-        zones:  [...new Set((data ?? []).map((r) => r.zone).filter(Boolean))].sort() as string[],
-        // Use financial_year column directly — no client-side date derivation
-        years:  ([...new Set((data ?? []).map((r) => r.financial_year).filter(Boolean) as string[])]).sort((a, b) => b.localeCompare(a)),
-      }
-    },
-    staleTime: 5 * 60 * 1000,
-  })
+  return useQuery(filterOptionsQuery(category, user?.allowed_years))
 }

@@ -11,11 +11,11 @@ import {
   FiX,
 } from "react-icons/fi"
 import { createClient } from "@/lib/supabase/client"
-import { ALL_STATES } from "@/features/summary/states"
 
 import { RecordCard } from "@/features/records/components/record-card"
 import { Pagination } from "@/features/records/components/pagination"
 import { useRecordsFilters } from "@/features/records/use-records-filters"
+import { filterOptionsQuery, invalidateReportData } from "@/features/records/queries"
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
 import { RecordsToolbar } from "@/features/records/components/records-toolbar"
 import { ActiveFilterChips } from "@/features/records/components/active-filter-chips"
@@ -25,10 +25,8 @@ import {
   BulkDeleteConfirmModal,
 } from "@/features/records/components/range-delete-controls"
 import {
-  applyAllowedYears,
   fetchRecordsPage,
   fetchRecordsRange,
-  fetchRecordsStats,
   RangeSelectMode,
 } from "@/features/records/query"
 import {
@@ -43,66 +41,6 @@ import {
 
 const supabase = createClient()
 const DELETE_BATCH_SIZE = 50
-
-async function fetchSurveyDetail(surveyId: string) {
-  const { data, error } = await supabase
-    .from("surveys")
-    .select("*")
-    .eq("survey_id", surveyId)
-    .single()
-  if (error) throw error
-
-  let surveyor_name = data.surveyor_name || ""
-  let surveyor_mobile = data.surveyor_mobile || ""
-
-  if (!surveyor_name && data.surveyor_emp_id) {
-    const { data: eng } = await supabase
-      .from("engineers")
-      .select("name, mobile_number")
-      .eq("emp_id", data.surveyor_emp_id)
-      .single()
-    if (eng) {
-      surveyor_name = eng.name
-      surveyor_mobile = eng.mobile_number
-    }
-  }
-
-  return { ...data, surveyor_name, surveyor_mobile }
-}
-
-async function fetchFilterOptions(
-  allowed_years: string[] | undefined,
-  category: ReportType
-) {
-  // Page through all rows: a single select is capped at 1000 rows by Supabase
-  const data: { state: string | null; district: string | null; zone: string | null; financial_year: string | null }[] = []
-  for (let from = 0; ; from += 1000) {
-    let q = supabase
-      .from("surveys")
-      .select("state, district, zone, financial_year")
-    q = q.eq("report_type", category)
-    q = applyAllowedYears(q, allowed_years)
-    const { data: chunk, error } = await q.order("id").range(from, from + 999)
-    if (error) throw error
-    data.push(...(chunk ?? []))
-    if (!chunk || chunk.length < 1000) break
-  }
-
-  const allStates = ALL_STATES.map((s) => s.label).sort()
-
-  return {
-    states: allStates,
-    districts: [
-      ...new Set(data.map((r: any) => r.district).filter(Boolean)),
-    ].sort() as string[],
-    zones: [...new Set(data.map((r: any) => r.zone).filter(Boolean))].sort() as string[],
-    years: [
-      ...new Set(
-        data.map((r: any) => r.financial_year).filter(Boolean) as string[]
-      ),
-    ].sort((a, b) => b.localeCompare(a)),
-  }
-}
 
 // ── Skeleton ───────────────────────────────────────────────────────────────
 
@@ -190,17 +128,7 @@ export default function RecordsPage() {
     placeholderData: (prev: any) => prev,
   })
 
-  useQuery({
-    queryKey: ["record-stats", filters, user?.allowed_years],
-    queryFn: () => fetchRecordsStats(supabase, filters, user?.allowed_years),
-    staleTime: 60_000,
-  })
-
-  const { data: filterOptions } = useQuery({
-    queryKey: ["filter-options", filters.category, user?.allowed_years],
-    queryFn: () => fetchFilterOptions(user?.allowed_years, filters.category),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: filterOptions } = useQuery(filterOptionsQuery(filters.category, user?.allowed_years))
 
   // ── Prefetch next page ─────────────────────────────────────────────────
   useEffect(() => {
@@ -226,18 +154,6 @@ export default function RecordsPage() {
       })
     }
   }, [pageData, currentPage, filters, sortBy, user?.allowed_years, queryClient])
-
-  // ── Prefetch detail pages for visible records ──────────────────────────
-  useEffect(() => {
-    if (!pageData?.records) return
-    pageData.records.forEach((record) => {
-      queryClient.prefetchQuery({
-        queryKey: ["survey-detail", record.survey_id],
-        queryFn: () => fetchSurveyDetail(record.survey_id),
-        staleTime: 2 * 60 * 1000,
-      })
-    })
-  }, [pageData?.records, queryClient])
 
   // ── Selection Handlers (Admin only) ────────────────────────────────────
   function enterSelectionMode() {
@@ -413,13 +329,8 @@ export default function RecordsPage() {
       )
     } finally {
       setIsDeleting(false)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["records"] }),
-        queryClient.invalidateQueries({ queryKey: ["record-stats"] }),
-        queryClient.invalidateQueries({ queryKey: ["filter-options"] }),
-        queryClient.invalidateQueries({ queryKey: ["survey-records"] }),
-        queryClient.invalidateQueries({ queryKey: ["survey-stats"] }),
-      ])
+      // Lists, counts and the dashboard all change when reports are deleted
+      await invalidateReportData(queryClient)
     }
   }
 

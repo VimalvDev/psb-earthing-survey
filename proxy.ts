@@ -1,9 +1,7 @@
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
-import { perfLog, perfRoute } from "@/lib/perf-log" // PERF-TEMP
 
 export async function proxy(request: NextRequest) {
-  const t0 = performance.now() // PERF-TEMP
   let supabaseResponse = NextResponse.next({
     request,
   })
@@ -29,19 +27,12 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  // Refresh session — required for Server Components to stay in sync
-  const tAuth = performance.now() // PERF-TEMP
-  const { data: { user } } = await supabase.auth.getUser()
-  const authMs = performance.now() - tAuth // PERF-TEMP
+  // Refreshes an expired session (writing new cookies above), then verifies the token's
+  // signature locally. Runs for pages and their prefetches too, which can carry private data.
+  const { data } = await supabase.auth.getClaims()
+  const user = data?.claims?.sub ? data.claims : null
 
   const { pathname } = request.nextUrl
-  // PERF-TEMP
-  perfLog("proxy", {
-    route: perfRoute(pathname),
-    kind: pathname.startsWith("/api/") ? "api" : request.headers.get("next-router-prefetch") ? "prefetch" : request.headers.get("rsc") ? "rsc" : "doc",
-    getUserMs: authMs,
-    totalMs: performance.now() - t0,
-  })
 
   // If user is not logged in and trying to access dashboard → redirect to login
   if (!user && pathname.startsWith("/dashboard")) {
@@ -62,7 +53,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Run middleware on all routes except static files, PWA files, and Next.js internals
-    "/((?!_next/static|_next/image|favicon.ico|manifest\\.json|sw\\.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Static files only; every page, prefetch and API request still goes through the session check
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.json|sw\\.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff2?)$).*)",
   ],
 }

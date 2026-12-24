@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from "react";
 import { FiDownload, FiEdit3, FiLoader } from "react-icons/fi";
-import * as XLSX from "xlsx-js-style";
-
-import { saveAs } from "file-saver";
-import { downloadZip } from "client-zip";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
-import { EditScheduleModal } from "@/features/summary/components/edit-schedule-modal";
+
+// Excel, zip and the sheet editor load only when used, so the dashboard's first load stays small
+const EditScheduleModal = dynamic(
+  () => import("@/features/summary/components/edit-schedule-modal").then((m) => m.EditScheduleModal),
+  { ssr: false }
+);
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { SURVEY_TYPES } from "@/features/survey/survey-types";
 
@@ -86,6 +88,10 @@ async function _startExport(year: string) {
     let processed = 0;
     let saved = 0;
     const folder = `psb-report-${year}`;
+    const [{ downloadZip }, fileSaver] = await Promise.all([import("client-zip"), import("file-saver")]);
+    // CommonJS package: the function may arrive as a named export, as default.saveAs or as default itself
+    const fallback = (fileSaver as unknown as { default?: typeof fileSaver.saveAs & { saveAs?: typeof fileSaver.saveAs } }).default;
+    const saveAs = fileSaver.saveAs ?? fallback?.saveAs ?? fallback!;
     const zip = downloadZip(fetchPhotos(files, folder, ok => {
       processed++;
       if (ok) saved++;
@@ -129,7 +135,10 @@ function formatDateSafely(val: any): string {
   return String(val);
 }
 
-function exportExcel(records: any[], yearString: string) {
+async function exportExcel(records: any[], yearString: string) {
+  // CommonJS package: some bundles expose it as named exports, some only as default
+  const mod = await import("xlsx-js-style")
+  const XLSX = (mod.utils ? mod : (mod as unknown as { default: typeof mod }).default)
   const headerText = `PSB REPORT FOR THE YEAR ${yearString}`
   const headers = ["Branch Code", "Branch Address", "State", "District", "Zone", "Visit Date", "Spd", "Earthing", "Status", "Survey Type"]
   const aoa: any[][] = [[headerText], headers]
@@ -245,7 +254,7 @@ export function ExportControls({ year }: ExportControlsProps) {
       // AMC on top, New Implementation below; in each, surveyed branches first, then by branch code
       exportRows.sort((a, b) => a.report_type.localeCompare(b.report_type) || b.status.localeCompare(a.status) || String(a.bic || "").localeCompare(String(b.bic || "")))
 
-      exportExcel(exportRows, year)
+      await exportExcel(exportRows, year)
     } catch (err) {
       console.error(err)
       alert("Failed to export data")

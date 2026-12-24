@@ -12,6 +12,8 @@ import {
 } from "react-icons/fi";
 import { Flag } from "lucide-react";
 import { motion } from "framer-motion";
+import { useQueryClient } from "@tanstack/react-query";
+import { surveyDetailQuery } from "@/features/records/queries";
 import {
   SurveyRecord,
   STATUS_CONFIG,
@@ -37,6 +39,8 @@ export function RecordCard({
   selectionRank,
   onToggleSelect,
 }: RecordCardProps) {
+  const queryClient = useQueryClient();
+  const prefetch = () => queryClient.prefetchQuery(surveyDetailQuery(record.survey_id));
   const status = getStatusFromRecord(record);
   const config = status ? STATUS_CONFIG[status] : null;
   const hasPhoto = !!(record.site_photo?.form || record.site_photo?.site);
@@ -89,9 +93,15 @@ export function RecordCard({
         }`}
       >
         {photoUrl ? (
+          // shortcut: the full photo (~90 KB) scaled into a 48px box; small copies need paid
+          // Supabase image resizing or thumbnails made at upload, if lists ever feel heavy
           <img
             src={photoUrl}
             alt="Form"
+            width={48}
+            height={48}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover rounded-[3px]"
           />
         ) : (
@@ -215,6 +225,10 @@ export function RecordCard({
         <Link
           href={`/dashboard/records/${record.survey_id}`}
           className={rowClassName}
+          // Start loading the report as soon as the pointer or keyboard lands on it
+          onMouseEnter={prefetch}
+          onFocus={prefetch}
+          onTouchStart={prefetch}
         >
           {innerContent}
         </Link>
