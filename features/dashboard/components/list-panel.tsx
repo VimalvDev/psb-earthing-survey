@@ -70,7 +70,11 @@ function PanelBody({ list, type, year }: { list: PanelList; type: string; year: 
       <div className="border-b border-gray-100 p-5 pr-12">
         <SheetTitle className="text-lg font-semibold text-gray-900">{list.title}</SheetTitle>
         <SheetDescription className="mt-0.5 text-[13px] text-gray-500">
-          {total === undefined ? "Loading" : `${total.toLocaleString("en-IN")} ${total === 1 ? "branch" : "branches"}`}
+          {total === undefined ? (
+            <span aria-label="Loading" className="inline-block h-3.5 w-20 animate-pulse rounded bg-gray-100 align-middle" />
+          ) : (
+            `${total.toLocaleString("en-IN")} ${total === 1 ? "branch" : "branches"}`
+          )}
         </SheetDescription>
         <input
           type="search"

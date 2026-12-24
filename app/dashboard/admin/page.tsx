@@ -1,6 +1,7 @@
 "use client";
 
 import { Presence } from "@/components/app/presence"
+import { TableSkeleton } from "@/components/app/route-skeletons"
 import { useMemo, useState } from "react";
 import { ActiveSessionsCard } from "@/features/admin/components/active-sessions-card";
 import {
@@ -25,9 +26,7 @@ export default function AdminPage() {
 
   if (roleLoading) {
     return (
-      <div className="flex items-center justify-center h-[60vh] text-gray-400">
-        <FiLoader size={20} className="animate-spin mr-2" /> Checking access…
-      </div>
+      <TableSkeleton />
     );
   }
 
@@ -121,8 +120,10 @@ function AdminDashboard() {
         />
 
         {isLoading ? (
-          <div className="flex items-center justify-center py-16 text-gray-400 bg-white border border-gray-200 rounded-lg">
-            <FiLoader size={18} className="animate-spin mr-2" /> Loading users…
+          <div aria-busy="true" aria-label="Loading users" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-1">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="h-28 animate-pulse rounded-xl border border-gray-100 bg-gray-50 xl:h-14" />
+            ))}
           </div>
         ) : (
           <UserTable 

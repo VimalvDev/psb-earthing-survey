@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin"
 import { isValidSitePhoto } from "@/lib/survey-photo-url"
 import { deriveFinancialYear } from "@/lib/financial-year"
 import { requireUser } from "@/lib/server/require-user"
+import { normalizeState } from "@/features/summary/states"
 
 // Columns an admin may edit; ids, timestamps, financial_year and branch_id stay server-controlled.
 const EDITABLE_COLUMNS = [
@@ -55,6 +56,11 @@ export async function PATCH(
   const surveyUpdate: Record<string, unknown> = {}
   for (const col of EDITABLE_COLUMNS) {
     if (input[col] !== undefined) surveyUpdate[col] = input[col]
+  }
+
+  // One spelling per state, as on submit; an unrecognised state is kept as typed
+  if (typeof surveyUpdate.state === "string") {
+    surveyUpdate.state = normalizeState(surveyUpdate.state, surveyUpdate.address as string) ?? surveyUpdate.state
   }
 
   if (!isValidSitePhoto(surveyUpdate.site_photo)) {

@@ -7,8 +7,8 @@ import { usePathname, useRouter } from "next/navigation"
 import { FiList, FiPlus } from "react-icons/fi"
 import { formatDate, REPORT_TYPE_LABELS, ReportType } from "@/features/records/types"
 import { ExportControls } from "@/features/summary/components/export-controls"
-import { useDashboard } from "@/features/dashboard/use-dashboard"
-import { C, DashboardSkeleton, fmt, Opener, ProgressSection, StatesSection } from "@/features/dashboard/components/overview-cards"
+import { useDashboard, useDashboardSummary, type DashboardSummary } from "@/features/dashboard/use-dashboard"
+import { C, CardSkeleton, fmt, Opener, ProgressSection, StatesSection } from "@/features/dashboard/components/overview-cards"
 import { WeeklyChart } from "@/features/dashboard/components/weekly-chart"
 import { AddBranchDialog } from "@/features/dashboard/components/add-branch-dialog"
 import { Presence } from "@/components/app/presence"
@@ -22,8 +22,14 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
   const router = useRouter()
   const pathname = usePathname()
 
-  const { data, dashboard: d, error, isPending, refetch, isRefetching } = useDashboard(type, params.year)
-  const year = d?.year ?? params.year
+  // Two requests at once: the summary (row counts, fast) fills the header and Progress card first,
+  // the full read (every row) then fills the chart and states. Each part shows as soon as it arrives.
+  const { data, dashboard: d, error, refetch, isRefetching } = useDashboard(type, params.year)
+  const { data: summaryData } = useDashboardSummary(type, params.year)
+  const summary = summaryData && !("noAccess" in summaryData) ? (summaryData as DashboardSummary) : undefined
+  const s: DashboardSummary | undefined = d ?? summary
+  const noAccess = (!!data && "noAccess" in data) || (!d && !!summaryData && "noAccess" in summaryData)
+  const year = s?.year ?? params.year
 
   const go = (next: { type?: ReportType; year?: string }) => {
     const y = next.year ?? year
@@ -38,13 +44,13 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
     setList(next)
   }
 
-  const heading = !d
-    ? "Dashboard"
-    : d.total === 0
+  const heading = !s
+    ? null
+    : s.total === 0
       ? REPORT_TYPE_LABELS[type]
-      : d.pending === 0
+      : s.pending === 0
         ? "All branches visited"
-        : `${fmt(d.pending)} ${d.pending === 1 ? "branch" : "branches"} still to visit`
+        : `${fmt(s.pending)} ${s.pending === 1 ? "branch" : "branches"} still to visit`
   const today = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })
   const po = d?.type === "installation" ? d.purchaseOrders : []
 
@@ -54,7 +60,13 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
         {/* Title and buttons share a row only from xl: beside the sidebar, four buttons need the room */}
         <div className="mb-2 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{heading}</h1>
+            {heading ? (
+              <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{heading}</h1>
+            ) : noAccess ? (
+              <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Dashboard</h1>
+            ) : (
+              <h1 aria-label="Loading" className="h-7 w-64 max-w-full animate-pulse rounded-md bg-gray-100 sm:h-8" />
+            )}
             <p className="mt-0.5 text-[13px] text-gray-500">
               {WORK[type]}, as of {today}
             </p>
@@ -95,7 +107,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
               View Records
             </Link>
             {/* Admins and managers only; the server checks the role again */}
-            {d?.canAddBranches && (
+            {s?.canAddBranches && (
               <button
                 type="button"
                 onClick={() => setAddingBranch(true)}
@@ -105,7 +117,7 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
                 Add branch
               </button>
             )}
-            {d?.canSubmit && (
+            {s?.canSubmit && (
               <Link
                 href="/dashboard/survey"
                 className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#027D3F] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#02612f] sm:w-auto"
@@ -135,9 +147,9 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
           <TabIndicator activeKey={type} />
         </div>
 
-        {d && (d.pending > 0 || type === "amc") && (
+        {s && (s.pending > 0 || type === "amc") && (
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            {d.pending > 0 ? (
+            {s.pending > 0 ? (
               <button
                 type="button"
                 className={C.btn}
@@ -149,40 +161,42 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
               <span />
             )}
             {/* The Excel covers both lists; the edit sheet and report images are AMC only */}
-            {type === "amc" && <ExportControls year={d.year} />}
+            {type === "amc" && <ExportControls year={s.year} />}
           </div>
         )}
       </div>
 
-      {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-8 text-center" role="alert">
-          <p className="text-[13px] text-red-700">Failed to load the dashboard. Check your connection and try again.</p>
-          <button type="button" className={`${C.btn} mt-4`} disabled={isRefetching} onClick={() => refetch()}>
-            {isRefetching ? "Trying again" : "Try again"}
-          </button>
-        </div>
-      ) : isPending ? (
-        <DashboardSkeleton />
-      ) : !d ? (
+      {noAccess ? (
         <p className="rounded-xl border border-dashed border-gray-200 bg-gray-50 p-8 text-center text-sm text-gray-500">
           Your account has no financial year assigned.
         </p>
       ) : (
         // Keyed by tab so switching AMC / New Implementation fades the new content in
-        <div key={d.type} className="motion-fade flex flex-col gap-4">
+        <div key={type} className="motion-fade flex flex-col gap-4">
           <div className="grid gap-4 lg:grid-cols-2">
-            <ProgressSection s={d} />
-            <WeeklyChart s={d} />
+            {s ? <ProgressSection s={s} /> : <CardSkeleton title="Progress" rows={4} />}
+            {d ? <WeeklyChart s={d} /> : !error && <CardSkeleton title="This week" rows={4} />}
           </div>
-          <StatesSection states={d.states} type={d.type} year={d.year} />
+          {error ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-8 text-center" role="alert">
+              <p className="text-[13px] text-red-700">Failed to load the dashboard. Check your connection and try again.</p>
+              <button type="button" className={`${C.btn} mt-4`} disabled={isRefetching} onClick={() => refetch()}>
+                {isRefetching ? "Trying again" : "Try again"}
+              </button>
+            </div>
+          ) : d ? (
+            <StatesSection states={d.states} type={d.type} year={d.year} />
+          ) : (
+            <CardSkeleton title="States" rows={8} />
+          )}
         </div>
       )}
 
       <Presence>
-        {addingBranch && d && <AddBranchDialog type={d.type} po={po[0]} onClose={() => setAddingBranch(false)} />}
+        {addingBranch && s && <AddBranchDialog type={s.type} po={po[0]} onClose={() => setAddingBranch(false)} />}
       </Presence>
 
-      {d && <ListPanel list={list} type={d.type} year={d.year} returnFocus={opener} onClose={() => setList(null)} />}
+      {s && <ListPanel list={list} type={s.type} year={s.year} returnFocus={opener} onClose={() => setList(null)} />}
     </div>
   )
 }

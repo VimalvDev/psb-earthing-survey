@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/server/require-user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import * as XLSX from "xlsx";
+import { normalizeState } from "@/features/summary/states"
 
 export async function POST(request: Request) {
   try {
@@ -36,7 +37,11 @@ export async function POST(request: Request) {
     // Upsert branches
     const { error: upsertError } = await supabaseAdmin
       .from("branches")
-      .upsert(branches, { onConflict: "bic" });
+      // One spelling per state ("UP" → "UTTAR PRADESH"); blank or "NONE" → from the address
+      .upsert(
+        branches.map((b) => ({ ...b, state: normalizeState(b.state, b.address) ?? b.state })),
+        { onConflict: "bic" }
+      );
 
     if (upsertError) {
       console.error("Supabase upsert error:", upsertError);

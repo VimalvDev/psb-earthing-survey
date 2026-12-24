@@ -1,6 +1,6 @@
 "use client"
 
-import { FiMonitor, FiLoader, FiLogOut } from "react-icons/fi"
+import { FiMonitor, FiLogOut } from "react-icons/fi"
 import { useUserActivity, useRevokeSession, type UserActivity } from "@/features/admin/hooks"
 import { useState, useEffect } from "react"
 
@@ -40,8 +40,10 @@ export function ActiveSessionsCard() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center py-10 text-gray-400">
-          <FiLoader size={14} className="animate-spin mr-2" /> Loading…
+        <div aria-busy="true" aria-label="Loading" className="flex flex-col gap-2 py-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="h-10 animate-pulse rounded-lg bg-gray-100" />
+          ))}
         </div>
       ) : !users?.length ? (
         <div className="py-10 text-center text-[13px] text-gray-400">No user activity yet.</div>

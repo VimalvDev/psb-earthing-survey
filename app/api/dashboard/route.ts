@@ -22,6 +22,7 @@ const RECORD_COLUMNS =
 const PAGE = 50
 
 // GET /api/dashboard?type=amc&year=2026-27            → the dashboard numbers
+// GET /api/dashboard?type=amc&year=2026-27&part=summary → only the Progress card's numbers, from row counts (fast)
 // GET /api/dashboard?type=amc&year=2026-27&list=pending  → pending branches (&state, &q, &sort, &offset, &limit)
 // GET /api/dashboard?type=amc&year=2026-27&list=reports  → done reports of one state, as Records cards (same params)
 export async function GET(req: NextRequest) {
@@ -35,6 +36,8 @@ export async function GET(req: NextRequest) {
   const allowed = caller.engineer?.allowed_years ?? []
 
   try {
+    if (params.get("part") === "summary") return await summary(type, params.get("year"), allowed, role)
+
     // Service role, so every year rule is enforced here rather than by RLS
     const { branches, reports: allReports } = await readScope(createAdminClient(), type)
     const now = new Date()
@@ -92,4 +95,50 @@ export async function GET(req: NextRequest) {
     console.error("dashboard", e)
     return NextResponse.json({ error: "Could not load the dashboard" }, { status: 500 })
   }
+}
+
+/**
+ * The Progress card's numbers from four row counts (~0.4s instead of reading every row), so the
+ * dashboard can show them while the full read is still running. Same year rule as the full read,
+ * except a year with no reports yet is still accepted.
+ * shortcut: "done" counts the year's reports that have a branch; it equals the full count while
+ * there is one report per branch and year (unique index) and reports only point at listed
+ * branches (checked 24 Dec 2026). If those ever differ, the full read corrects it a moment later.
+ */
+async function summary(type: DashboardType, requested: string | null, allowed: string[], role: string | null | undefined) {
+  const now = new Date()
+  const today = istDate(now)
+  const usable = (y: string | null | undefined): y is string =>
+    !!y && /^\d{4}-\d{2}$/.test(y) && (allowed.length === 0 || allowed.includes(y))
+  // As the full read: the requested year, else this year, else the newest allowed one
+  const year = [requested, financialYearOf(today), ...[...allowed].sort().reverse()].find(usable)
+  if (!year) return NextResponse.json({ noAccess: true, years: [] })
+
+  const db = createAdminClient()
+  const dayStart = new Date(`${today}T00:00:00+05:30`)
+  const dayEnd = new Date(dayStart.getTime() + 86_400_000)
+  const reports = () =>
+    db.from("surveys").select("id", { count: "exact", head: true }).eq("report_type", type).eq("financial_year", year)
+  const [branches, done, uploaded] = await Promise.all([
+    db.from("branches").select("id", { count: "exact", head: true }).eq("report_type", type),
+    reports().not("branch_id", "is", null),
+    reports().gte("created_at", dayStart.toISOString()).lt("created_at", dayEnd.toISOString()),
+  ])
+  const failed = branches.error ?? done.error ?? uploaded.error
+  if (failed) throw failed
+
+  const total = branches.count ?? 0
+  const doneCount = Math.min(done.count ?? 0, total)
+  const deadline = deadlineFor(year)
+  return NextResponse.json({
+    type, year,
+    canSubmit: role !== "visitor",
+    canAddBranches: role === "admin" || role === "manager",
+    total,
+    done: doneCount,
+    pending: total - doneCount,
+    today: uploaded.count ?? 0,
+    deadline,
+    daysLeft: Math.round((Date.parse(deadline) - Date.parse(today)) / 86_400_000),
+  })
 }

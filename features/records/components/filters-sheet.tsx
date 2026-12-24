@@ -2,6 +2,7 @@
 
 import { memo } from "react"
 import { FiRefreshCw } from "react-icons/fi"
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Filters, StatusFilter } from "@/features/records/types"
 
 type FieldsProps = {
@@ -13,7 +14,7 @@ type FieldsProps = {
   years: string[]
 }
 
-/** Filters, always shown: a column beside the records, or above them on phones where there is no room beside. */
+/** Filters as a column beside the records, from tablet width; phones open FiltersSheet instead. */
 /** Memoized: it holds long option lists and need not re-render on every search keystroke. */
 export const FiltersSidebar = memo(function FiltersSidebar({ clearFilters, ...fields }: FieldsProps & { clearFilters: () => void }) {
   return (
@@ -36,6 +37,35 @@ export const FiltersSidebar = memo(function FiltersSidebar({ clearFilters, ...fi
     </aside>
   )
 })
+
+/** Phones: the same filters in a sheet from the bottom, opened by the toolbar's Filters button. */
+export function FiltersSheet({
+  open,
+  onOpenChange,
+  clearFilters,
+  totalCount,
+  ...fields
+}: FieldsProps & { open: boolean; onOpenChange: (open: boolean) => void; clearFilters: () => void; totalCount: number }) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom)]">
+        <div className="shrink-0 border-b border-gray-100 px-5 py-4 pr-12">
+          <SheetTitle className="text-fluid-base font-bold text-gray-900">Filters</SheetTitle>
+          <SheetDescription className="text-fluid-xs text-gray-400">Applied instantly</SheetDescription>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
+          <FilterFields {...fields} />
+        </div>
+        <div className="grid shrink-0 grid-cols-2 gap-3 border-t border-gray-100 p-4">
+          <ClearFiltersButton onClick={clearFilters} />
+          <SheetClose className="rounded-lg bg-[#027D3F] py-2.5 text-sm font-semibold text-white outline-none hover:bg-[#02612f] focus-visible:ring-2 focus-visible:ring-[#027D3F] focus-visible:ring-offset-2">
+            Show {totalCount.toLocaleString("en-IN")} records
+          </SheetClose>
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
 
 function ClearFiltersButton({ onClick }: { onClick: () => void }) {
   return (

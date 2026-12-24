@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/server/require-user"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { isValidSitePhoto } from "@/lib/survey-photo-url"
 import { deriveFinancialYear } from "@/lib/financial-year"
+import { normalizeState } from "@/features/summary/states"
 
 // Columns a client may set on insert; everything else is server-controlled.
 const INSERTABLE_COLUMNS = [
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
 
   const { data: branchRow, error: branchError } = await adminClient
     .from("branches")
-    .select("id, report_type")
+    .select("id, report_type, state, address")
     .ilike("bic", submittedBic.replace(/[\\%_]/g, (c) => `\\${c}`))
     .single()
 
@@ -110,6 +111,11 @@ export async function POST(req: NextRequest) {
     financial_year: financialYear,
     branch_id: branchRow.id,
     report_type: branchRow.report_type,
+    // One spelling per state ("UP" → "UTTAR PRADESH"); blank → from the address, else the branch's
+    state:
+      normalizeState(restBody.state as string, restBody.address as string) ??
+      normalizeState(branchRow.state, branchRow.address) ??
+      (restBody.state ?? null),
   }
 
   const client = isAdmin ? adminClient : supabase;

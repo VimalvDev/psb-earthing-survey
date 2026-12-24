@@ -23,6 +23,23 @@ export function useDashboard(type: ReportType, year?: string) {
   return { ...query, dashboard }
 }
 
+/** The Progress card's numbers only: a fast first answer while the full dashboard is still loading. */
+export type DashboardSummary = Pick<Dashboard, "type" | "year" | "canSubmit" | "canAddBranches" | "total" | "done" | "pending" | "today" | "deadline" | "daysLeft">
+
+export function useDashboardSummary(type: ReportType, year?: string) {
+  return useQuery({
+    // Under "dashboard", so every report change invalidates it with the full numbers
+    queryKey: ["dashboard", "summary", type, year ?? ""],
+    staleTime: 60 * 1000,
+    queryFn: async ({ signal }): Promise<DashboardSummary | { noAccess: true; years: string[] }> => {
+      const q = new URLSearchParams({ type, part: "summary", ...(year && { year }) })
+      const res = await fetch(`/api/dashboard?${q}`, { signal })
+      if (!res.ok) throw new Error("Could not load the dashboard")
+      return res.json()
+    },
+  })
+}
+
 /** URL segment for a state key; a blank state still needs a segment. */
 export const stateSlug = (key: string) => encodeURIComponent(key || "-")
 export const stateFromSlug = (slug: string) => {

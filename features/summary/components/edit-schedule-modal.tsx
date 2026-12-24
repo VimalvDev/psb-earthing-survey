@@ -416,8 +416,11 @@ export function EditScheduleModal({ year, onClose }: EditScheduleModalProps) {
         {/* Body */}
         <div className="flex-1 min-h-0 flex flex-col bg-gray-50 p-3 sm:p-6">
           {isLoading ? (
-            <div className="flex flex-1 items-center justify-center text-gray-400">
-              <FiLoader size={24} className="animate-spin mr-2" /> Loading branches...
+            <div aria-busy="true" aria-label="Loading branches" className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden rounded-xl border border-gray-200 bg-white p-3">
+              <div className="h-9 rounded-md bg-gray-100" />
+              {Array.from({ length: 12 }, (_, i) => (
+                <div key={i} className="h-10 shrink-0 animate-pulse rounded-md bg-gray-50" />
+              ))}
             </div>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">

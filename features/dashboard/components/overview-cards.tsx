@@ -44,7 +44,7 @@ export function CardHead({ title, sub, aside }: { title: string; sub?: string; a
   )
 }
 
-export function ProgressSection({ s }: { s: DashboardStats }) {
+export function ProgressSection({ s }: { s: Pick<DashboardStats, "total" | "done" | "pending" | "today" | "deadline" | "daysLeft"> }) {
   const percent = s.total ? (s.done / s.total) * 100 : 0 // a list with no branches yet shows 0 / 0
   const grow = useGrowOnce()
   const facts: [string, string][] = [
@@ -159,15 +159,17 @@ export function StatesSection({ states, type, year }: { states: StateRow[]; type
   )
 }
 
-export function DashboardSkeleton() {
-  const block = "animate-pulse rounded-xl border border-gray-100 bg-gray-50"
+/** A card's frame with its title while its numbers load, so the page keeps its shape. */
+export function CardSkeleton({ title, rows }: { title: string; rows: number }) {
   return (
-    <div aria-busy="true" aria-label="Loading dashboard" className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className={`${block} h-[290px]`} />
-        <div className={`${block} h-[290px]`} />
+    <section aria-busy="true" aria-label={`Loading ${title}`} className={C.card}>
+      <CardHead title={title} />
+      <div className="flex animate-pulse flex-col gap-3">
+        <div className="h-9 w-40 rounded-md bg-gray-100" />
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="h-4 rounded bg-gray-100" style={{ width: `${90 - (i % 3) * 15}%` }} />
+        ))}
       </div>
-      <div className={`${block} h-[460px]`} />
-    </div>
+    </section>
   )
 }

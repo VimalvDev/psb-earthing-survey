@@ -133,7 +133,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     router.push("/login")
   }
 
-  const displayName = user?.name ?? (userLoading ? "Loading" : "Unknown user")
+  const displayName = user?.name ?? (userLoading ? null : "Unknown user")
   const empId = user?.emp_id ?? ""
   const initials = user?.name ? getInitials(user.name) : "--"
   const isAdmin = user?.role === "admin"
@@ -205,7 +205,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex shrink-0 items-center gap-3 border-t border-sidebar-border px-4 py-4">
         <Avatar initials={initials} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium text-sidebar-foreground">{displayName}</span>
+          {displayName ? (
+            <span className="truncate text-sm font-medium text-sidebar-foreground">{displayName}</span>
+          ) : (
+            <span aria-label="Loading" className="h-4 w-28 animate-pulse rounded bg-white/15" />
+          )}
           {empId && (
             <span className="truncate font-mono text-xs text-sidebar-foreground/70 tabular-nums">{empId}</span>
           )}

@@ -21,7 +21,7 @@ import { filterOptionsQuery, invalidateReportData } from "@/features/records/que
 import { useCurrentUser } from "@/lib/hooks/use-current-user"
 import { RecordsToolbar } from "@/features/records/components/records-toolbar"
 import { ActiveFilterChips } from "@/features/records/components/active-filter-chips"
-import { FiltersSidebar } from "@/features/records/components/filters-sheet"
+import { FiltersSheet, FiltersSidebar } from "@/features/records/components/filters-sheet"
 import {
   RangeSelectorPanel,
   BulkDeleteConfirmModal,
@@ -86,8 +86,11 @@ export default function RecordsPage() {
     setMultipleFilters,
     clearFilters,
     totalActiveCount,
+    activeSecondaryCount,
     isPending,
   } = useRecordsFilters()
+  const [filtersSheetOpen, setFiltersSheetOpen] = useState(false)
+  const openFiltersSheet = useCallback(() => setFiltersSheetOpen(true), [])
 
   const sortBy = filters.sortBy
   const currentPage = filters.page
@@ -439,7 +442,7 @@ export default function RecordsPage() {
         <TabIndicator activeKey={filters.category} />
       </div>
 
-      {/* Main layout: the filters column is always shown, beside the records (above them on phones) */}
+      {/* Main layout: the filters column beside the records from tablet width; phones open a sheet */}
       <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_260px] md:items-start md:gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
       <div className="flex min-w-0 flex-col gap-4">
         <RecordsToolbar
@@ -451,6 +454,9 @@ export default function RecordsPage() {
           states={filterOptions?.states ?? []}
           districts={filterOptions?.districts ?? []}
           isPending={isPending}
+          // State has its own select beside the button on phones, so it is not counted twice
+          moreFiltersCount={activeSecondaryCount - (filters.state ? 1 : 0)}
+          onOpenFilters={openFiltersSheet}
         />
 
         <ActiveFilterChips
@@ -586,7 +592,7 @@ export default function RecordsPage() {
           )}
       </div>
 
-      <div className="order-first md:order-none md:sticky md:top-6">
+      <div className="hidden md:block md:sticky md:top-6">
           <FiltersSidebar
             filters={filters}
             setFilter={setFilter}
@@ -598,6 +604,19 @@ export default function RecordsPage() {
           />
       </div>
       </div>
+
+      <FiltersSheet
+        open={filtersSheetOpen}
+        onOpenChange={setFiltersSheetOpen}
+        filters={filters}
+        setFilter={setFilter}
+        clearFilters={clearFilters}
+        totalCount={serverTotalCount}
+        states={filterOptions?.states ?? NO_OPTIONS}
+        districts={filterOptions?.districts ?? NO_OPTIONS}
+        zones={filterOptions?.zones ?? NO_OPTIONS}
+        years={filterOptions?.years ?? NO_OPTIONS}
+      />
 
       {/* Admin Bulk Delete Confirmation Modal */}
 <Presence>      {isAdmin && deleteModalOpen && (

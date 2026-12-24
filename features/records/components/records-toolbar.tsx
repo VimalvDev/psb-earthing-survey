@@ -1,6 +1,6 @@
 "use client"
 
-import { FiSearch, FiChevronDown, FiX } from "react-icons/fi"
+import { FiSearch, FiChevronDown, FiX, FiFilter } from "react-icons/fi"
 import { Filters } from "@/features/records/types"
 
 interface RecordsToolbarProps {
@@ -12,6 +12,9 @@ interface RecordsToolbarProps {
   states: string[]
   districts: string[]
   isPending: boolean
+  /** Filters set beyond year and state, shown on the phone Filters button */
+  moreFiltersCount: number
+  onOpenFilters: () => void
 }
 
 export function RecordsToolbar({
@@ -23,6 +26,8 @@ export function RecordsToolbar({
   states,
   districts,
   isPending,
+  moreFiltersCount,
+  onOpenFilters,
 }: RecordsToolbarProps) {
   return (
     <div className="sticky top-0 z-40 -mx-4 mb-2 bg-white/95 px-4 pb-3 pt-2 backdrop-blur-xl border-b border-gray-100 sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-0 sm:backdrop-blur-none sm:border-none">
@@ -79,8 +84,8 @@ export function RecordsToolbar({
         </div>
       </div>
 
-      {/* Mobile-only primary filters (Financial Year & State) */}
-      <div className="mt-3 flex sm:hidden items-center gap-2">
+      {/* Phones and small tablets (no filters column): year, state and a button for the rest */}
+      <div className="mt-3 flex md:hidden items-center gap-2">
         <div className="relative flex-1">
           <select
             value={filters.year}
@@ -108,6 +113,18 @@ export function RecordsToolbar({
           </select>
           <FiChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
         </div>
+
+        <button
+          type="button"
+          onClick={onOpenFilters}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-[13px] font-semibold text-gray-700 outline-none transition hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-[#027D3F]"
+        >
+          <FiFilter size={14} />
+          Filters
+          {moreFiltersCount > 0 && (
+            <span className="rounded-full bg-[#027D3F] px-1.5 text-[11px] leading-[18px] text-white tabular-nums">{moreFiltersCount}</span>
+          )}
+        </button>
       </div>
     </div>
   )

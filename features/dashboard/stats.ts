@@ -2,6 +2,7 @@
 // readAll is the exception: browser pages use it too.
 // No "@/" imports so `node scripts/checks/dashboard-stats.mjs` can load it directly.
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { normalizeState } from "../summary/states.ts"
 
 export type DashboardType = "amc" | "installation"
 
@@ -102,7 +103,9 @@ export function deadlineFor(year: string, configured = process.env.DASHBOARD_DEA
 // ── States ─────────────────────────────────────────────────────────────────
 
 /** One key per state whatever its case or spacing; "" when it is blank. */
-export const stateKey = (state: string | null) => (state ?? "").trim().replace(/\s+/g, " ").toUpperCase()
+/** One key per state, so "UP" and "Uttar Pradesh" count together; a blank state comes from the address. */
+export const stateKey = (state: string | null, address?: string | null) =>
+  normalizeState(state, address) ?? (state ?? "").trim().replace(/\s+/g, " ").toUpperCase()
 
 export function stateLabel(key: string): string {
   if (key === "") return "State missing"
@@ -138,7 +141,7 @@ export function computeDashboard(
 
   const states = new Map<string, StateRow>()
   for (const b of branches) {
-    const key = stateKey(b.state)
+    const key = stateKey(b.state, b.address)
     const row = states.get(key) ?? { key, label: stateLabel(key), total: 0, done: 0, pending: 0 }
     states.set(key, row)
     row.total++
@@ -188,7 +191,7 @@ export function listRows(
   opts: { state?: string; q?: string; sort?: ListSort } = {}
 ): ListRow[] {
   const latest = latestByBranch(branches, reports)
-  const inState = (b: Branch) => opts.state === undefined || stateKey(b.state) === opts.state
+  const inState = (b: Branch) => opts.state === undefined || stateKey(b.state, b.address) === opts.state
   const picked = branches.filter((b) => inState(b) && (kind === "state" || !latest.has(b.id)))
   const byCode = (a: Branch, z: Branch) => a.bic.localeCompare(z.bic, "en", { numeric: true })
   picked.sort(opts.sort === "newest" ? (a, z) => addedOrder(z) - addedOrder(a) || byCode(a, z) : byCode)
@@ -202,7 +205,7 @@ export function listRows(
       district: b.district,
       address: b.address,
       zone: b.zone,
-      state: stateLabel(stateKey(b.state)),
+      state: stateLabel(stateKey(b.state, b.address)),
       po_no: b.po_no,
       po_date: b.po_date,
       status: r ? "done" : "pending",
